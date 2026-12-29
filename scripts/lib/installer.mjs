@@ -1,32 +1,29 @@
-import {createHash} from 'node:crypto';
 import {lstat, mkdir, readdir, readFile, rm, rmdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {renderAdapterFile, renderAgentsMarkdown} from './context-generator.mjs';
+import {renderAdapterFile, renderAgentsIndex, renderAgentsMarkdown} from './context-generator.mjs';
 import {detectRepository} from './detector.mjs';
+import {
+    appendBlock, blockDigest, findBlock, isIntact, matchesDigest, replaceBlock, sha256, stripBlock, toBytes, toText, wrapBlock
+} from './managed-block.mjs';
 import {PROJECT_PROFILES, resolvePackFiles, SKILL_FOLDERS} from './packs.mjs';
 
 const LOCK_RELATIVE = '.kronforge/lock.json';
 const HISTORY_DIR_RELATIVE = '.kronforge/history';
 
-function sha256(bytes) {
-    return createHash('sha256').update(bytes).digest('hex');
-}
-
-// Git en Windows suele convertir LF en CRLF: eso no es un cambio del equipo.
-export function matchesDigest(bytes, digest) {
-    return sha256(bytes) === digest || sha256(Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === digest;
-}
-
-// Borra un archivo gestionado y las carpetas que quedan vacías.
-async function removeManaged(root, resolved) {
-    await rm(resolved, {force: true});
-    for (let folder = path.dirname(resolved); folder !== root; folder = path.dirname(folder)) {
+// Borra las carpetas que quedan vacías, sin pasar de la raíz.
+async function pruneEmpty(root, start) {
+    for (let folder = start; folder !== root; folder = path.dirname(folder)) {
         try {
             await rmdir(folder);
         } catch {
             break;
         }
     }
+}
+
+async function removeManaged(root, resolved) {
+    await rm(resolved, {force: true});
+    await pruneEmpty(root, path.dirname(resolved));
 }
 
 function stableJson(value) {
@@ -84,30 +81,22 @@ async function buildDesiredFiles(root, detection, {profileId, packIds, adapters 
     }
 
     if (generateContext) {
-        const existingAgents = await statSafe(path.join(root, 'AGENTS.md'));
-        const existingLock = await readLock(root);
-        const agentsManaged = Boolean(existingLock?.files?.some((f) => f.target === 'AGENTS.md'));
-        const target = existingAgents && !agentsManaged ? '.kronforge/AGENTS.suggested.md' : 'AGENTS.md';
-        const bytes = Buffer.from(renderAgentsMarkdown(detection, profileId || 'custom', resolved), 'utf8');
-        desired.set(target, {
-            target,
+        desired.set('AGENTS.md', {
+            target: 'AGENTS.md',
             packId: 'context',
             sourceRef: 'generated:agents-md',
-            bytes,
-            sha256: sha256(bytes)
+            own: wrapBlock(renderAgentsMarkdown(detection, profileId || 'custom', resolved)),
+            guest: wrapBlock(renderAgentsIndex(resolved))
         });
     }
 
     for (const adapterId of adapters) {
         const rendered = renderAdapterFile(adapterId, detection.name);
         if (!rendered) continue;
-        desired.set(rendered.target, {
-            target: rendered.target,
-            packId: `adapter:${adapterId}`,
-            sourceRef: `generated:adapter:${adapterId}`,
-            bytes: rendered.bytes,
-            sha256: sha256(rendered.bytes)
-        });
+        const {target, bytes, linked} = rendered;
+        const file = {target, packId: `adapter:${adapterId}`, sourceRef: `generated:adapter:${adapterId}`};
+        const block = linked && wrapBlock(bytes.toString('utf8'));
+        desired.set(target, block ? {...file, own: block, guest: block, linked} : {...file, bytes, sha256: sha256(bytes)});
     }
 
     return {
@@ -115,6 +104,89 @@ async function buildDesiredFiles(root, detection, {profileId, packIds, adapters 
         packs: resolved.packs,
         files: [...desired.values()].sort((a, b) => a.target.localeCompare(b.target))
     };
+}
+
+// Un bloque dentro de un archivo que puede ser del equipo. `own`: el archivo lo creó KronForge. `guest`: ya existía.
+// Devuelve null si el archivo del equipo ya hace lo que haría el bloque.
+async function planBlock(root, file, prior, force) {
+    const {normalized: target, resolved} = assertSafeRelativeTarget(root, file.target);
+    const {packId, sourceRef} = file;
+    const write = (action, block, text, origin) => ({
+        op: {action, target, packId, sha256: blockDigest(block)},
+        bytes: toBytes(text),
+        entry: {target, packId, sourceRef, sha256: blockDigest(block), block: true, ...origin}
+    });
+    const conflict = (reason) => ({op: {action: 'conflict', target, packId, reason}, entry: prior});
+
+    const stat = await statSafe(resolved);
+    if (!stat) return write('create', file.own, `${file.own}\n`, {created: true});
+    if (!stat.isFile()) return conflict('not-a-regular-file');
+    const bytes = await readFile(resolved);
+    const text = toText(bytes);
+    if (text.includes('\0')) return conflict('not-text');
+    const found = findBlock(text);
+    if (found?.broken) return conflict('broken-block');
+
+    if (found) {
+        const origin = prior?.block ? {created: prior.created, joint: prior.joint} : {created: !found.outside.trim()};
+        const block = origin.created ? file.own : file.guest;
+        const digest = blockDigest(found.block);
+        if (digest === blockDigest(block)) return write('unchanged', block, text, origin);
+        if (digest === prior?.sha256 || force) return write('update', block, replaceBlock(text, block), origin);
+        return conflict(prior ? 'modified-locally' : 'unmanaged-existing-file');
+    }
+    // Hasta la 3.5.0 KronForge era dueño del archivo entero. Si nadie lo tocó, pasa a ser un bloque.
+    if (prior && !prior.block && matchesDigest(bytes, prior.sha256)) return write('update', file.own, `${file.own}\n`, {created: true});
+    if (file.linked?.test(text)) return null;
+    if (prior?.block && !force) return conflict('block-removed');
+    const {joint, text: next} = appendBlock(text, file.guest);
+    return write('update', file.guest, next, {created: false, joint});
+}
+
+// Un archivo que KronForge entrega entero: guías, skills y la regla de Cursor.
+async function planWhole(root, file, prior, force) {
+    const {normalized: target, resolved} = assertSafeRelativeTarget(root, file.target);
+    const {packId, sourceRef, sha256: digest, bytes} = file;
+    const entry = {target, packId, sourceRef, sha256: digest};
+    const stat = await statSafe(resolved);
+    if (stat?.isSymbolicLink()) {
+        throw new Error(`Enlace simbólico no permitido en destino: ${target}`);
+    }
+    if (!stat) return {op: {action: 'create', target, packId, sha256: digest}, bytes, entry};
+    const current = await readFile(resolved);
+    if (matchesDigest(current, digest)) {
+        // Si el equipo ya tenía el mismo archivo, sigue siendo suyo: uninstall no debe borrarlo.
+        const ours = prior || target.startsWith('.kronforge/');
+        return {op: {action: 'unchanged', target, packId, sha256: digest}, entry: ours ? entry : null};
+    }
+    const before = sha256(current);
+    if (prior && matchesDigest(current, prior.sha256)) return {op: {action: 'update', target, packId, before, sha256: digest}, bytes, entry};
+    if (force) return {op: {action: 'overwrite', target, packId, before, sha256: digest}, bytes, entry};
+    return {op: {action: 'conflict', target, packId, reason: prior ? 'modified-locally' : 'unmanaged-existing-file'}, entry: prior};
+}
+
+const planFile = (root, file, prior, force) => (file.own ? planBlock : planWhole)(root, file, prior, force);
+
+// Retira lo que puso KronForge: el archivo si era suyo, o solo su bloque si el resto es del equipo.
+async function planRemoval(root, entry, force) {
+    const {normalized: target, resolved} = assertSafeRelativeTarget(root, entry.target);
+    const {packId} = entry;
+    const missing = {op: {action: 'already-missing', target, packId}};
+    const preserve = {op: {action: 'preserve', target, packId, reason: 'modified-locally'}, entry};
+    const stat = await statSafe(resolved);
+    if (!stat) return missing;
+    if (!stat.isFile()) return preserve;
+    const current = await readFile(resolved);
+    const remove = {op: {action: 'remove', target, packId, sha256: sha256(current)}};
+    if (!entry.block) return force || isIntact(current, entry) ? remove : preserve;
+
+    const text = toText(current);
+    const found = findBlock(text);
+    if (!found) return missing;
+    if (found.broken || (!force && !isIntact(current, entry))) return preserve;
+    const rest = stripBlock(text, entry.joint);
+    if (entry.created && !rest.trim()) return remove;
+    return {op: {action: 'restore', target, packId, sha256: sha256(toBytes(rest))}, bytes: toBytes(rest)};
 }
 
 export async function planInstall(targetDir, options = {}) {
@@ -177,67 +249,26 @@ export async function planInstall(targetDir, options = {}) {
     for (const target of teamSkills) preserved.push({target, reason: 'team-skill'});
     desired.files = desired.files.filter((file) => !teamSkills.has(file.skillFolder));
 
-    // El CLAUDE.md del equipo, o el archivo de otro cliente, no se toca ni con --force.
-    const teamFiles = new Set();
+    const writes = new Map();
+    const files = [];
     for (const file of desired.files) {
-        if (!file.packId.startsWith('adapter:') || managedMap.has(file.target)) continue;
-        const {resolved} = assertSafeRelativeTarget(root, file.target);
-        const stat = await statSafe(resolved);
-        if (!stat) continue;
-        const current = stat.isFile() ? await readFile(resolved) : null;
-        if (current && matchesDigest(current, file.sha256)) continue;
-        teamFiles.add(file.target);
-        const imports = ['adapter:claude', 'adapter:gemini'].includes(file.packId);
-        const missingImport = Boolean(imports && current && !/(?:^|\s)@(?:\.\/)?AGENTS\.md(?=\s|$)/.test(current.toString('utf8')));
-        preserved.push({target: file.target, reason: 'team-file', missingImport});
-    }
-    desired.files = desired.files.filter((file) => !teamFiles.has(file.target));
-
-    // Mientras el AGENTS.md del equipo no mencione lo instalado, los agentes no sabrán que existe.
-    if (desired.files.some((file) => file.target === '.kronforge/AGENTS.suggested.md')) {
-        const own = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
-        if (!own.includes('.kronforge/packs/')) preserved.push({target: 'AGENTS.md', reason: 'index-not-linked'});
+        const planned = await planFile(root, file, managedMap.get(file.target), options.force);
+        if (!planned) continue;
+        const {op, bytes, entry} = planned;
+        operations.push(op);
+        if (op.action === 'conflict') conflicts.push({target: op.target, reason: op.reason});
+        else if (bytes && op.action !== 'unchanged') writes.set(op.target, bytes);
+        if (entry) files.push(entry);
     }
 
-    for (const file of desired.files) {
-        const {normalized, resolved} = assertSafeRelativeTarget(root, file.target);
-        const stat = await statSafe(resolved);
-        if (stat?.isSymbolicLink()) {
-            throw new Error(`Enlace simbólico no permitido en destino: ${normalized}`);
-        }
-        const priorManaged = managedMap.get(normalized);
-        if (!stat) {
-            operations.push({action: 'create', target: normalized, packId: file.packId, sha256: file.sha256});
-            continue;
-        }
-        const currentBytes = await readFile(resolved);
-        const currentSha = sha256(currentBytes);
-        if (matchesDigest(currentBytes, file.sha256)) {
-            operations.push({action: 'unchanged', target: normalized, packId: file.packId, sha256: file.sha256});
-        } else if (priorManaged && matchesDigest(currentBytes, priorManaged.sha256)) {
-            operations.push({action: 'update', target: normalized, packId: file.packId, before: currentSha, sha256: file.sha256});
-        } else if (options.force) {
-            operations.push({action: 'overwrite', target: normalized, packId: file.packId, before: currentSha, sha256: file.sha256});
-        } else {
-            const reason = priorManaged ? 'modified-locally' : 'unmanaged-existing-file';
-            conflicts.push({target: normalized, reason, currentSha, desiredSha: file.sha256});
-            operations.push({action: 'conflict', target: normalized, packId: file.packId, reason});
-        }
-    }
-
-    // Lo que un pack instaló antes y ya no entrega en esa ruta se retira, salvo que el equipo lo haya cambiado.
-    const desiredTargets = new Set(desired.files.map((file) => file.target));
-    const active = new Set([...packIds, ...adapters.map((id) => `adapter:${id}`)]);
-    for (const file of managedMap.values()) {
-        if (desiredTargets.has(file.target) || !active.has(file.packId)) continue;
-        const {normalized, resolved} = assertSafeRelativeTarget(root, file.target);
-        const stat = await statSafe(resolved);
-        if (!stat) continue;
-        if (stat.isFile() && matchesDigest(await readFile(resolved), file.sha256)) {
-            operations.push({action: 'remove', target: normalized, packId: file.packId});
-        } else {
-            preserved.push({target: normalized, reason: 'modified-locally'});
-        }
+    // Lo que se instaló antes y ya no se entrega en esa ruta se retira, salvo que el equipo lo haya cambiado.
+    const desiredTargets = new Set(operations.map((op) => op.target));
+    for (const entry of managedMap.values()) {
+        if (desiredTargets.has(entry.target)) continue;
+        const {op, bytes} = await planRemoval(root, entry, false);
+        if (op.action === 'preserve') preserved.push({target: op.target, reason: op.reason});
+        else if (op.action !== 'already-missing') operations.push(op);
+        if (bytes) writes.set(op.target, bytes);
     }
 
     const plan = {
@@ -254,7 +285,7 @@ export async function planInstall(targetDir, options = {}) {
         preserved,
         summary: {
             create: operations.filter((op) => op.action === 'create').length,
-            update: operations.filter((op) => op.action === 'update' || op.action === 'overwrite').length,
+            update: operations.filter((op) => ['update', 'overwrite', 'restore'].includes(op.action)).length,
             remove: operations.filter((op) => op.action === 'remove').length,
             unchanged: operations.filter((op) => op.action === 'unchanged').length,
             conflict: conflicts.length
@@ -264,19 +295,21 @@ export async function planInstall(targetDir, options = {}) {
     return {
         plan,
         planSha256: sha256(stableJson(plan)),
-        desiredFiles: desired.files,
-        existingLock
+        existingLock,
+        writes,
+        files
     };
 }
 
+// Guarda el estado previo de cada archivo que se va a tocar. Sin instalación anterior, el lock guardado es null.
 async function saveSnapshot(root, existingLock, touchedTargets) {
-    if (!existingLock) return null;
     const snapshotId = `${Date.now()}-${sha256(stableJson(existingLock)).slice(0, 8)}`;
     const snapshotDir = path.join(root, HISTORY_DIR_RELATIVE, snapshotId);
     await mkdir(path.join(snapshotDir, 'files'), {recursive: true});
     await writeFile(path.join(snapshotDir, 'lock.json'), stableJson(existingLock));
 
     const backedUp = [];
+    const created = [];
     for (const target of touchedTargets) {
         const {normalized, resolved} = assertSafeRelativeTarget(root, target);
         const stat = await statSafe(resolved);
@@ -285,40 +318,42 @@ async function saveSnapshot(root, existingLock, touchedTargets) {
             await mkdir(path.dirname(dest), {recursive: true});
             await writeFile(dest, await readFile(resolved));
             backedUp.push(normalized);
+        } else {
+            created.push(normalized);
         }
     }
-    await writeFile(path.join(snapshotDir, 'meta.json'), stableJson({snapshotId, backedUp}));
+    await writeFile(path.join(snapshotDir, 'meta.json'), stableJson({snapshotId, backedUp, created}));
     return snapshotId;
 }
 
+async function applyChanges(root, existingLock, operations, writes) {
+    const removals = operations.filter((op) => op.action === 'remove').map((op) => op.target);
+    const touched = [...writes.keys(), ...removals];
+    const snapshotId = touched.length ? await saveSnapshot(root, existingLock, touched) : null;
+    for (const [target, bytes] of writes) {
+        const {resolved} = assertSafeRelativeTarget(root, target);
+        await mkdir(path.dirname(resolved), {recursive: true});
+        await writeFile(resolved, bytes);
+    }
+    for (const target of removals) await removeManaged(root, assertSafeRelativeTarget(root, target).resolved);
+    return snapshotId;
+}
+
+async function writeLock(root, lock) {
+    const lockPath = path.join(root, LOCK_RELATIVE);
+    if (!lock) return removeManaged(root, lockPath);
+    await mkdir(path.dirname(lockPath), {recursive: true});
+    await writeFile(lockPath, stableJson(lock));
+}
+
 export async function applyInstall(targetDir, options = {}) {
-    const {plan, planSha256, desiredFiles, existingLock} = await planInstall(targetDir, options);
+    const {plan, planSha256, existingLock, writes, files} = await planInstall(targetDir, options);
     if (options.dryRun) {
         return {applied: false, dryRun: true, plan, planSha256};
     }
-    if (plan.conflicts.length && !options.force) {
-        return {applied: false, dryRun: false, plan, planSha256, blockedByConflicts: true};
-    }
 
-    const root = plan.root;
-    const filesByTarget = new Map(desiredFiles.map((f) => [f.target, f]));
-    const writes = plan.operations.filter((op) => ['create', 'update', 'overwrite'].includes(op.action));
-
-    const removals = plan.operations.filter((op) => op.action === 'remove');
-
-    const touched = [...writes, ...removals].map((op) => op.target);
-    const snapshotId = touched.length ? await saveSnapshot(root, existingLock, touched) : null;
-
-    for (const op of writes) {
-        const file = filesByTarget.get(op.target);
-        const {resolved} = assertSafeRelativeTarget(root, op.target);
-        await mkdir(path.dirname(resolved), {recursive: true});
-        await writeFile(resolved, file.bytes);
-    }
-    for (const op of removals) {
-        await removeManaged(root, assertSafeRelativeTarget(root, op.target).resolved);
-    }
-
+    // Un conflicto no detiene lo demás: ese archivo se queda como lo dejó el equipo.
+    const snapshotId = await applyChanges(plan.root, existingLock, plan.operations, writes);
     const nextLock = {
         schemaVersion: 1,
         frameworkVersion: plan.frameworkVersion,
@@ -326,17 +361,9 @@ export async function applyInstall(targetDir, options = {}) {
         packs: plan.packs,
         adapters: plan.adapters,
         skillFolders: plan.skillFolders,
-        files: desiredFiles.map(({target, packId, sourceRef, sha256: digest}) => ({
-            target,
-            packId,
-            sourceRef,
-            sha256: digest
-        }))
+        files
     };
-
-    const lockPath = path.join(root, LOCK_RELATIVE);
-    await mkdir(path.dirname(lockPath), {recursive: true});
-    await writeFile(lockPath, stableJson(nextLock));
+    await writeLock(plan.root, nextLock);
 
     return {applied: true, dryRun: false, snapshotId, plan, planSha256, lock: nextLock};
 }
@@ -348,28 +375,43 @@ export async function planUninstall(targetDir, packIds, options = {}) {
         throw new Error('No existe instalación de KronForge en este directorio (.kronforge/lock.json ausente).');
     }
     const targetSet = new Set(packIds);
+    const packs = (existingLock.packs || []).filter((pack) => !targetSet.has(pack.id));
     const operations = [];
     const preserved = [];
+    const writes = new Map();
+    const files = [];
 
-    for (const file of existingLock.files || []) {
-        if (!targetSet.has(file.packId)) continue;
-        const {normalized, resolved} = assertSafeRelativeTarget(root, file.target);
-        const stat = await statSafe(resolved);
-        if (!stat) {
-            operations.push({action: 'already-missing', target: normalized, packId: file.packId});
+    // Mientras quede algún pack, el índice se regenera sin los retirados. Si no queda ninguno, se va todo.
+    const context = new Map();
+    if (packs.length) {
+        const desired = await buildDesiredFiles(root, await detectRepository(root), {
+            profileId: existingLock.profile,
+            packIds: packs.map((pack) => pack.id),
+            adapters: existingLock.adapters,
+            skillFolders: existingLock.skillFolders,
+            generateContext: true
+        });
+        for (const file of desired.files) if (file.own) context.set(file.target, file);
+    }
+
+    for (const entry of existingLock.files || []) {
+        const isContext = entry.packId === 'context' || entry.packId.startsWith('adapter:');
+        let planned;
+        if (isContext && packs.length) {
+            const file = context.get(entry.target);
+            planned = file && await planFile(root, file, entry, options.force);
+        } else if (isContext || targetSet.has(entry.packId)) {
+            planned = await planRemoval(root, entry, options.force);
+        }
+        if (!planned) {
+            files.push(entry);
             continue;
         }
-        if (stat.isSymbolicLink()) {
-            throw new Error(`Enlace simbólico no permitido en destino: ${normalized}`);
-        }
-        const currentBytes = await readFile(resolved);
-        const currentSha = sha256(currentBytes);
-        if (matchesDigest(currentBytes, file.sha256) || options.force) {
-            operations.push({action: 'remove', target: normalized, packId: file.packId, sha256: currentSha});
-        } else {
-            preserved.push({target: normalized, packId: file.packId, reason: 'modified-locally'});
-            operations.push({action: 'preserve', target: normalized, packId: file.packId, reason: 'modified-locally'});
-        }
+        const {op, bytes} = planned;
+        operations.push(op);
+        if (['preserve', 'conflict'].includes(op.action)) preserved.push({target: op.target, packId: op.packId, reason: op.reason});
+        else if (bytes && op.action !== 'unchanged') writes.set(op.target, bytes);
+        if (planned.entry) files.push(planned.entry);
     }
 
     const plan = {
@@ -381,44 +423,57 @@ export async function planUninstall(targetDir, packIds, options = {}) {
         preserved
     };
 
-    return {plan, planSha256: sha256(stableJson(plan)), existingLock};
+    // Si no queda nada instalado, tampoco queda el lock.
+    const nextLock = packs.length || files.length
+        ? {...existingLock, packs, adapters: packs.length ? existingLock.adapters : [], files}
+        : null;
+    return {plan, planSha256: sha256(stableJson(plan)), existingLock, writes, nextLock};
 }
 
 export async function applyUninstall(targetDir, packIds, options = {}) {
-    const {plan, planSha256, existingLock} = await planUninstall(targetDir, packIds, options);
+    const {plan, planSha256, existingLock, writes, nextLock} = await planUninstall(targetDir, packIds, options);
     if (options.dryRun) {
         return {applied: false, dryRun: true, plan, planSha256};
     }
-
-    const root = plan.root;
-    const removals = plan.operations.filter((op) => op.action === 'remove');
-    const snapshotId = await saveSnapshot(root, existingLock, removals.map((op) => op.target));
-
-    for (const op of removals) {
-        await removeManaged(root, assertSafeRelativeTarget(root, op.target).resolved);
-    }
-
-    const removedTargets = new Set(plan.operations.filter((op) => op.action !== 'preserve').map((op) => op.target));
-    const removedPacks = new Set(packIds);
-    const nextLock = {
-        ...existingLock,
-        packs: (existingLock.packs || []).filter((pack) => !removedPacks.has(pack.id)),
-        files: (existingLock.files || []).filter((file) => !removedTargets.has(file.target))
-    };
-
-    await writeFile(path.join(root, LOCK_RELATIVE), stableJson(nextLock));
+    const snapshotId = await applyChanges(plan.root, existingLock, plan.operations, writes);
+    await writeLock(plan.root, nextLock);
     return {applied: true, dryRun: false, snapshotId, plan, planSha256, lock: nextLock};
+}
+
+// Decide cómo devolver un archivo a su estado previo sin perder lo que el equipo escribió después.
+// `now` y `before` son bytes, o null si el archivo no existe o no existía. Devuelve {bytes}, donde null es borrar, o null si no se puede.
+function revertFile(now, before, entry, previousEntry) {
+    if (!now || (before && now.equals(before))) return {bytes: before};
+    const text = toText(now);
+    const beforeText = before && toText(before);
+    const previousBlock = beforeText && findBlock(beforeText);
+
+    if (!entry) {
+        // Un uninstall había quitado el bloque.
+        if (!previousBlock || previousBlock.broken || findBlock(text)) return null;
+        const untouched = stripBlock(beforeText, previousEntry?.joint) === text;
+        return {bytes: untouched ? before : toBytes(appendBlock(text, previousBlock.block).text)};
+    }
+    if (!isIntact(now, entry)) return null;
+    if (!entry.block) return {bytes: before};
+    if (previousBlock) return previousBlock.broken ? null : {bytes: toBytes(replaceBlock(text, previousBlock.block))};
+    if (before && previousEntry && entry.created) {
+        // Antes el archivo entero era de KronForge y el bloque lo reemplazó.
+        return {bytes: findBlock(text).outside.trim() ? toBytes(replaceBlock(text, beforeText.replace(/\r\n/g, '\n').trimEnd())) : before};
+    }
+    const rest = stripBlock(text, entry.joint);
+    return {bytes: entry.created && !rest.trim() ? null : toBytes(rest)};
 }
 
 export async function rollbackInstall(targetDir, options = {}) {
     const root = path.resolve(targetDir || process.cwd());
     const historyDir = path.join(root, HISTORY_DIR_RELATIVE);
-    const entries = (await readdir(historyDir).catch(() => [])).sort();
-    if (!entries.length) {
+    const snapshots = (await readdir(historyDir).catch(() => [])).sort();
+    if (!snapshots.length) {
         throw new Error('No hay snapshots disponibles en .kronforge/history para ejecutar rollback.');
     }
 
-    const latestId = entries.at(-1);
+    const latestId = snapshots.at(-1);
     const snapshotDir = path.join(historyDir, latestId);
     const previousLock = JSON.parse(await readFile(path.join(snapshotDir, 'lock.json'), 'utf8'));
     const currentLock = await readLock(root);
@@ -428,38 +483,43 @@ export async function rollbackInstall(targetDir, options = {}) {
             rolledBack: false,
             dryRun: true,
             snapshotId: latestId,
-            targetPacks: (previousLock.packs || []).map((p) => p.id)
+            targetPacks: (previousLock?.packs || []).map((p) => p.id)
         };
     }
 
-    const previousTargets = new Set((previousLock.files || []).map((f) => f.target));
-    for (const file of currentLock?.files || []) {
-        if (!previousTargets.has(file.target)) {
-            const {resolved} = assertSafeRelativeTarget(root, file.target);
-            const stat = await statSafe(resolved);
-            if (stat?.isFile() && matchesDigest(await readFile(resolved), file.sha256)) {
-                await removeManaged(root, resolved);
-            }
-        }
-    }
-
     const meta = JSON.parse(await readFile(path.join(snapshotDir, 'meta.json'), 'utf8'));
-    for (const target of meta.backedUp || []) {
+    const entries = new Map((currentLock?.files || []).map((file) => [file.target, file]));
+    const previousEntries = new Map((previousLock?.files || []).map((file) => [file.target, file]));
+    // Los snapshots de la 3.5.0 no anotan lo creado: se deduce de los dos locks.
+    const created = meta.created || [...entries.keys()].filter((target) => !previousEntries.has(target));
+    const preserved = [];
+    for (const target of new Set([...created, ...(meta.backedUp || [])])) {
         const {resolved} = assertSafeRelativeTarget(root, target);
+        const stat = await statSafe(resolved);
         const backupFile = path.join(snapshotDir, 'files', target);
-        if (await statSafe(backupFile)) {
+        const before = await statSafe(backupFile) ? await readFile(backupFile) : null;
+        const reverted = stat && !stat.isFile()
+            ? null
+            : revertFile(stat && await readFile(resolved), before, entries.get(target), previousEntries.get(target));
+        if (!reverted) {
+            preserved.push({target, reason: 'modified-locally'});
+        } else if (reverted.bytes) {
             await mkdir(path.dirname(resolved), {recursive: true});
-            await writeFile(resolved, await readFile(backupFile));
+            await writeFile(resolved, reverted.bytes);
+        } else if (stat) {
+            await removeManaged(root, resolved);
         }
     }
 
-    await writeFile(path.join(root, LOCK_RELATIVE), stableJson(previousLock));
+    await writeLock(root, previousLock);
     await rm(snapshotDir, {recursive: true, force: true});
+    await pruneEmpty(root, historyDir);
 
     return {
         rolledBack: true,
         dryRun: false,
         snapshotId: latestId,
+        preserved,
         lock: previousLock
     };
 }
@@ -491,7 +551,7 @@ export async function runDoctor(targetDir) {
                 checkedFiles.push({target: normalized, status: 'symlink'});
                 continue;
             }
-            if (!matchesDigest(await readFile(resolved), file.sha256)) {
+            if (!isIntact(await readFile(resolved), file)) {
                 issues.push({severity: 'warn', code: 'LOCAL_DRIFT', target: normalized, message: `Archivo gestionado modificado localmente: ${normalized}`});
                 checkedFiles.push({target: normalized, status: 'drifted'});
             } else {

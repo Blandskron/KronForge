@@ -16,7 +16,10 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 - **`AGENTS.md` llega a Claude Code en todos los perfiles.** `init` e `install` generan un `CLAUDE.md` que lo importa con `@AGENTS.md`; con `--adapters` y una lista sin `claude`, no. `GEMINI.md` también lo importa.
 - `AGENTS.md` trae un índice corto, «Cuándo usar lo instalado», con una línea por guía. Las reglas de Cursor ya no mandan leer todos los packs.
 - `.codex/AGENTS.md` se retira al actualizar, porque Codex lee el `AGENTS.md` de la raíz.
-- Un `CLAUDE.md` del equipo, o el archivo de otro cliente, ya no bloquea la instalación ni se reemplaza, tampoco con `--force`. La CLI avisa si le falta importar `AGENTS.md`.
+- **KronForge escribe solo dentro de un bloque marcado** en `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` y `.github/copilot-instructions.md`. Lo de fuera se conserva byte a byte, también con `--force`. En un `AGENTS.md` que ya existía, el bloque lleva solo el índice. Un `CLAUDE.md` que ya importa `AGENTS.md` no se toca. Contrato en [ADR-0014](adr/ADR-0014-managed-block.md).
+- **Cambio de comportamiento:** un archivo editado por el equipo ya no detiene `init`, `install` ni `update`. Se conserva, se informa en `conflicts` y lo demás se actualiza, con código de salida 0; antes salía con 1 y `blockedByConflicts`, que desaparece.
+- `rollback` deshace también el primer `init` y conserva lo que el equipo escribió después. `uninstall` actualiza el índice y, al retirar el último pack, deja solo `.kronforge/history/`.
+- `.kronforge/AGENTS.suggested.md` ya no se genera; `update` lo retira.
 - `kronforge install` sin `init` previo también crea `AGENTS.md` y `CLAUDE.md`.
 - **Un clon en Windows ya no aparece modificado.** Git cambiaba los finales de línea, `doctor` marcaba todos los archivos y `update` quedaba bloqueado.
 - **[Roadmap](ROADMAP.md) reescrito** con metas medibles y [ADR-0013](adr/ADR-0013-measured-effect-as-delivery.md) en estado `proposed`. El [plan de los Ciclos 0–7](STRATEGIC_EVOLUTION_ROADMAP.md) pasa a histórico, con siete estados corregidos.

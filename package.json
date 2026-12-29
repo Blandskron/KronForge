@@ -58,6 +58,7 @@
     "scripts/lib/packs.mjs",
     "scripts/lib/context-generator.mjs",
     "scripts/lib/installer.mjs",
+    "scripts/lib/managed-block.mjs",
     "README.md",
     "LICENSE",
     "AGENTS.md"

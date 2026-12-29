@@ -77,7 +77,7 @@ npx kronforge doctor
 npx kronforge prompt
 ```
 
-`init` e `install` dejan los skills en `.agents/skills/` y `.claude/skills/`, donde los buscan los clientes compatibles, y el resto de cada pack en `.kronforge/packs/`. Un skill tuyo con el mismo nombre no se reemplaza. `AGENTS.md` lleva un índice de cuándo usar cada guía, y `CLAUDE.md` lo importa para Claude Code; si ya tienes esos archivos, se conservan y la CLI te dice qué línea agregar.
+`init` e `install` dejan los skills en `.agents/skills/` y `.claude/skills/`, donde los buscan los clientes compatibles, y el resto de cada pack en `.kronforge/packs/`. Un skill tuyo con el mismo nombre no se reemplaza. `AGENTS.md` lleva un índice de cuándo usar cada guía, y `CLAUDE.md` lo importa para Claude Code. Si ya tienes esos archivos, KronForge agrega un bloque marcado y no toca el resto; `uninstall` y `rollback` lo quitan.
 
 O instálalo como paquete con declaraciones TypeScript incluidas (`npm install kronforge`):
 

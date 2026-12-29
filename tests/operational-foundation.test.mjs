@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -20,7 +21,7 @@ const CLI = path.join(ROOT, 'scripts', 'cli.mjs');
 async function withTempRepo(callback) {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'kronforge-c1-'));
     try {
-        await callback(dir);
+        return await callback(dir);
     } finally {
         await rm(dir, {recursive: true, force: true});
     }
@@ -57,7 +58,7 @@ test('detectRepository identifica stacks Node/TS, Python y Go sin inventar coman
     });
 });
 
-test('init soporta dry-run, idempotencia, preserva AGENTS.md en brownfield y genera adaptadores', async () => {
+test('init soporta dry-run, idempotencia, agrega solo un bloque al AGENTS.md del equipo y genera adaptadores', async () => {
     await withTempRepo(async (dir) => {
         await writeFile(path.join(dir, 'AGENTS.md'), '# Reglas propias existentes\n');
         await writeFile(path.join(dir, 'package.json'), JSON.stringify({name: 'brownfield-app', scripts: {test: 'vitest'}}));
@@ -69,10 +70,10 @@ test('init soporta dry-run, idempotencia, preserva AGENTS.md en brownfield y gen
 
         const first = await applyInstall(dir, {init: true, profile: 'startup', adapters: ['claude', 'cursor']});
         assert.equal(first.applied, true);
-        assert.equal(await readFile(path.join(dir, 'AGENTS.md'), 'utf8'), '# Reglas propias existentes\n');
-        const suggested = await readFile(path.join(dir, '.kronforge', 'AGENTS.suggested.md'), 'utf8');
-        assert.ok(suggested.includes('npm test'));
-        assert.ok(first.plan.preserved.some((item) => item.reason === 'index-not-linked'));
+        const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
+        assert.ok(agents.startsWith('# Reglas propias existentes\n\n<!-- kronforge:inicio'));
+        assert.ok(agents.includes('testing/unit-tests.prompt.md'));
+        assert.ok(!agents.includes('npm test'), 'no repite comandos ni reglas en un archivo del equipo');
         const claudeAdapter = await readFile(path.join(dir, 'CLAUDE.md'), 'utf8');
         assert.ok(claudeAdapter.includes('AGENTS.md'));
 
@@ -81,10 +82,6 @@ test('init soporta dry-run, idempotencia, preserva AGENTS.md en brownfield y gen
         assert.equal(second.plan.summary.create, 0);
         assert.equal(second.plan.summary.update, 0);
         assert.equal(second.plan.summary.conflict, 0);
-
-        await writeFile(path.join(dir, 'AGENTS.md'), `# Reglas propias\n${suggested}`);
-        const linked = await applyInstall(dir, {update: true});
-        assert.equal(linked.plan.preserved.length, 0, 'el aviso cesa cuando AGENTS.md ya trae el índice');
     });
 });
 
@@ -105,9 +102,11 @@ test('install selectivo, detección de deriva/conflictos, uninstall seguro, roll
         assert.equal(doctorDrifted.healthy, true);
         assert.ok(doctorDrifted.issues.some((i) => i.code === 'LOCAL_DRIFT'));
 
-        const blockedUpdate = await applyInstall(dir, {update: true});
-        assert.equal(blockedUpdate.applied, false);
-        assert.equal(blockedUpdate.blockedByConflicts, true);
+        const update = await applyInstall(dir, {update: true});
+        assert.equal(update.applied, true);
+        assert.deepEqual(update.plan.conflicts, [{target: '.kronforge/packs/security/security-audit.prompt.md', reason: 'modified-locally'}]);
+        assert.equal(await readFile(driftedTarget, 'utf8'), '# Modificado por el equipo local\n');
+        assert.ok((await runDoctor(dir)).issues.some((i) => i.code === 'LOCAL_DRIFT'), 'la deriva se sigue informando');
 
         const uninstallRes = await applyUninstall(dir, ['security']);
         assert.equal(uninstallRes.applied, true);
@@ -234,7 +233,7 @@ test('CLAUDE.md importa AGENTS.md y su índice nombra cada guía instalada, en t
     for (const options of [{init: true, profile: 'startup'}, {init: true, profile: 'opensource'}, {init: true, profile: 'enterprise'}, {packs: ['security']}]) {
         await withTempRepo(async (dir) => {
             await applyInstall(dir, options);
-            assert.equal(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+            assert.match(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), /^<!-- kronforge:inicio.*-->\n@AGENTS\.md\n<!-- kronforge:fin -->\n$/);
 
             const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
             const packs = path.join(dir, '.kronforge/packs');
@@ -246,18 +245,161 @@ test('CLAUDE.md importa AGENTS.md y su índice nombra cada guía instalada, en t
     }
 });
 
-test('el CLAUDE.md del equipo no se toca ni con --force, y se avisa si no importa AGENTS.md', async () => {
-    for (const [text, missingImport] of [['# Reglas del equipo\n', true], ['Lee @AGENTS.md primero\n', false]]) {
+test('lo que el equipo escribe fuera del bloque se conserva, también con --force', async () => {
+    await withTempRepo(async (dir) => {
+        const agents = path.join(dir, 'AGENTS.md');
+        const claude = path.join(dir, 'CLAUDE.md');
+        await writeFile(claude, '# Reglas del equipo\n');
+        await applyInstall(dir, {init: true, profile: 'startup'});
+        assert.match(await readFile(claude, 'utf8'), /^# Reglas del equipo\n\n<!-- kronforge:inicio.*-->\n@AGENTS\.md\n/);
+
+        await writeFile(agents, `# Antes\n\n${await readFile(agents, 'utf8')}\n- Regla: usar pnpm.\n`);
+        for (const options of [{update: true}, {packs: ['security']}, {packs: ['gitflow'], force: true}]) {
+            const result = await applyInstall(dir, options);
+            assert.equal(result.applied, true);
+            assert.deepEqual(result.plan.conflicts, []);
+        }
+        const text = await readFile(agents, 'utf8');
+        assert.ok(text.startsWith('# Antes\n\n<!-- kronforge:inicio') && text.endsWith('<!-- kronforge:fin -->\n\n- Regla: usar pnpm.\n'));
+        assert.ok(text.includes('security/security-audit.prompt.md') && text.includes('gitflow/repository-state.protocol.md'));
+        assert.ok(text.includes('## Reglas operativas'), 'un archivo creado por KronForge conserva su contenido completo');
+
+        await applyUninstall(dir, ['security']);
+        assert.doesNotMatch(await readFile(agents, 'utf8'), /security\/|undefined/);
+        await applyUninstall(dir, ['agents-first', 'testing', 'gitflow']);
+        assert.equal(await readFile(agents, 'utf8'), '# Antes\n\n\n- Regla: usar pnpm.\n');
+        assert.equal(await readFile(claude, 'utf8'), '# Reglas del equipo\n');
+        assert.equal(await exists(path.join(dir, '.kronforge/lock.json')), false);
+    });
+});
+
+test('una instalación de la 3.5.0 pasa a bloque sin perder ediciones, y rollback la devuelve exacta', async () => {
+    for (const [name, note, later] of [['intacta', '', ''], ['editada', '- Nota del equipo\n', ''], ['intacta con nota posterior', '', '\n- Nota posterior\n']]) {
         await withTempRepo(async (dir) => {
-            await writeFile(path.join(dir, 'CLAUDE.md'), text);
-            for (const extra of [{init: true, profile: 'startup'}, {init: true, profile: 'startup', force: true}, {update: true}]) {
-                const result = await applyInstall(dir, extra);
-                assert.equal(result.applied, true);
-                assert.deepEqual(result.plan.preserved, [{target: 'CLAUDE.md', reason: 'team-file', missingImport}]);
-                assert.equal(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), text);
+            // La 3.5.0 anotaba en el lock la huella del archivo entero.
+            await applyInstall(dir, {init: true, profile: 'startup'});
+            const lockFile = path.join(dir, '.kronforge/lock.json');
+            const lock = JSON.parse(await readFile(lockFile, 'utf8'));
+            const old = {};
+            for (const entry of lock.files.filter((file) => file.block)) {
+                const text = `# ${entry.target} de la 3.5.0\n`;
+                Object.assign(entry, {sha256: createHash('sha256').update(text).digest('hex'), block: undefined, created: undefined});
+                old[entry.target] = text + note;
+                await writeFile(path.join(dir, entry.target), old[entry.target]);
+            }
+            await writeFile(lockFile, JSON.stringify(lock));
+
+            assert.deepEqual((await applyInstall(dir, {update: true})).plan.conflicts, []);
+            for (const [target, text] of Object.entries(old)) {
+                const updated = await readFile(path.join(dir, target), 'utf8');
+                assert.ok(updated.startsWith(note ? `${text}\n<!-- kronforge:inicio` : '<!-- kronforge:inicio'), name);
+                await writeFile(path.join(dir, target), updated + later);
+            }
+            await rollbackInstall(dir);
+            for (const [target, text] of Object.entries(old)) {
+                assert.equal(await readFile(path.join(dir, target), 'utf8'), text + later, `${name}: ${target}`);
             }
         });
     }
+});
+
+test('un bloque editado, quitado o roto se respeta y no detiene el resto', async () => {
+    const cases = [
+        ['modified-locally', (text) => text.replace('@AGENTS.md', '@AGENTS.md\n@docs/equipo.md')],
+        ['block-removed', () => '# Sin KronForge\n'],
+        ['broken-block', (text) => text.replace('<!-- kronforge:fin -->', '')],
+        ['broken-block', (text) => text + text]
+    ];
+    for (const [reason, change] of cases) {
+        await withTempRepo(async (dir) => {
+            const claude = path.join(dir, 'CLAUDE.md');
+            await applyInstall(dir, {init: true, profile: 'startup'});
+            const edited = change(await readFile(claude, 'utf8'));
+            await writeFile(claude, edited);
+
+            const result = await applyInstall(dir, {packs: ['security']});
+            assert.equal(result.applied, true);
+            assert.deepEqual(result.plan.conflicts, [{target: 'CLAUDE.md', reason}]);
+            assert.equal(await readFile(claude, 'utf8'), edited);
+            assert.equal(await exists(path.join(dir, '.kronforge/packs/security')), true);
+            assert.ok((await runDoctor(dir)).issues.some((issue) => issue.target === 'CLAUDE.md'));
+
+            const forced = await applyInstall(dir, {update: true, force: true});
+            const after = await readFile(claude, 'utf8');
+            if (reason === 'broken-block') assert.equal(after, edited, 'sin marcas claras no se escribe ni con --force');
+            else assert.ok(after.includes('\n@AGENTS.md\n<!-- kronforge:fin -->') && !forced.plan.conflicts.length);
+        });
+    }
+});
+
+test('un CLAUDE.md que ya importa AGENTS.md no se toca', async () => {
+    await withTempRepo(async (dir) => {
+        await writeFile(path.join(dir, 'CLAUDE.md'), 'Lee @AGENTS.md primero\n');
+        const {plan, lock} = await applyInstall(dir, {init: true, profile: 'startup'});
+        assert.equal(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), 'Lee @AGENTS.md primero\n');
+        assert.ok(![...plan.operations, ...lock.files].some((item) => item.target === 'CLAUDE.md'));
+    });
+});
+
+test('uninstall y rollback dejan el repositorio byte a byte como estaba', async () => {
+    const ORIGINALS = {
+        'sin archivos': {},
+        'vacío': {'AGENTS.md': '', 'CLAUDE.md': ''},
+        'sin salto final': {'AGENTS.md': '# Reglas', 'CLAUDE.md': '# Notas', 'GEMINI.md': '# G', '.github/copilot-instructions.md': '# C'},
+        'LF y líneas en blanco': {'AGENTS.md': '# Reglas\n\n\n', 'CLAUDE.md': '\n# Notas\n'},
+        'CRLF': {'AGENTS.md': '# Reglas\r\n\r\nUno\r\n', 'CLAUDE.md': '# Notas\r\n'},
+        'latin1 y BOM': {'AGENTS.md': Buffer.from([0x23, 0x20, 0xf1, 0xe9, 0x0a]), 'CLAUDE.md': Buffer.from([0xef, 0xbb, 0xbf, 0x23, 0x41])}
+    };
+    // Un skill idéntico que el equipo ya tenía sigue siendo suyo.
+    const skill = await withTempRepo(async (dir) => {
+        await applyInstall(dir, {init: true, profile: 'startup'});
+        return readFile(skillFile(dir, '.claude/skills'));
+    });
+    ORIGINALS['skill idéntico'] = {'.claude/skills/systematic-debugging/SKILL.md': skill};
+
+    const snapshot = async (dir) => Object.fromEntries(await Promise.all((await listFiles(dir)).sort()
+        .map(async (file) => [path.relative(dir, file).replace(/\\/g, '/'), (await readFile(file)).toString('hex')])));
+
+    await Promise.all(Object.entries(ORIGINALS).flatMap(([name, files]) => ['uninstall', 'rollback'].map((way) => withTempRepo(async (dir) => {
+        for (const [target, content] of Object.entries({'package.json': '{"name":"b"}', ...files})) {
+            await mkdir(path.dirname(path.join(dir, target)), {recursive: true});
+            await writeFile(path.join(dir, target), content);
+        }
+        const before = await snapshot(dir);
+        await applyInstall(dir, {init: true, profile: 'enterprise'});
+        const installed = await snapshot(dir);
+
+        if (way === 'rollback') {
+            await applyUninstall(dir, ['security']);
+            await rollbackInstall(dir);
+            assert.deepEqual(await snapshot(dir), installed, `${name}: rollback de uninstall parcial`);
+            await rollbackInstall(dir);
+            assert.deepEqual(await snapshot(dir), before, `${name}: rollback del primer init`);
+        } else {
+            const lock = JSON.parse(await readFile(path.join(dir, '.kronforge/lock.json'), 'utf8'));
+            await applyUninstall(dir, lock.packs.map((pack) => pack.id));
+            const after = Object.fromEntries(Object.entries(await snapshot(dir)).filter(([file]) => !file.startsWith('.kronforge/history/')));
+            assert.deepEqual(after, before, `${name}: uninstall completo`);
+            await rollbackInstall(dir);
+            assert.deepEqual(await snapshot(dir), installed, `${name}: rollback de uninstall completo`);
+        }
+    }))));
+});
+
+test('rollback conserva lo que el equipo escribió después de instalar', async () => {
+    await withTempRepo(async (dir) => {
+        const agents = path.join(dir, 'AGENTS.md');
+        const guide = path.join(dir, '.kronforge/packs/testing/unit-tests.prompt.md');
+        await writeFile(agents, '# Reglas\n');
+        await applyInstall(dir, {init: true, profile: 'startup'});
+        await writeFile(agents, `${await readFile(agents, 'utf8')}\n- Regla nueva.\n`);
+        await writeFile(guide, 'Versión del equipo\n');
+
+        const {preserved} = await rollbackInstall(dir);
+        assert.equal(await readFile(agents, 'utf8'), '# Reglas\n\n\n- Regla nueva.\n');
+        assert.equal(await readFile(guide, 'utf8'), 'Versión del equipo\n');
+        assert.deepEqual(preserved, [{target: '.kronforge/packs/testing/unit-tests.prompt.md', reason: 'modified-locally'}]);
+    });
 });
 
 test('update retira .codex/AGENTS.md y agrega CLAUDE.md a una instalación anterior', async () => {

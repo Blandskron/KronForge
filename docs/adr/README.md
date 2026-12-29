@@ -26,6 +26,7 @@ Este directorio registra decisiones estructurales reales del framework.
 | [ADR-0011](ADR-0011-external-adoption-before-cli.md) | superseded | Adopción externa previa a CLI (evolucionada en ADR-0012) |
 | [ADR-0012](ADR-0012-universal-evolution-architecture.md) | accepted | Evolución hacia Universal Agents-First Engineering Framework y CLI progresiva zero-deps |
 | [ADR-0013](ADR-0013-measured-effect-as-delivery.md) | proposed | El efecto medido decide qué instala KronForge |
+| [ADR-0014](ADR-0014-managed-block.md) | proposed | Un bloque marcado en los archivos del equipo |
 
 Para una decisión nueva, usa la [plantilla ADR](../../library/domains/architecture/templates/adr.template.md), elimina instrucciones y actualiza este índice.
 

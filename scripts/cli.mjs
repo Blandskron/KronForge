@@ -100,22 +100,26 @@ Opciones generales:
 `);
 }
 
+const CONFLICTS = {
+    'modified-locally': 'se conserva tu versión y no se actualiza. Con --force se reemplaza lo de KronForge.',
+    'unmanaged-existing-file': 'ya existía con otro contenido y se conserva. Con --force se reemplaza.',
+    'block-removed': 'quitaste el bloque de KronForge y se respeta. Con --force vuelve.',
+    'broken-block': 'las marcas kronforge:inicio y kronforge:fin están incompletas o repetidas. Deja una sola pareja, o ninguna.',
+    'not-a-regular-file': 'es un enlace simbólico o una carpeta y no se toca.',
+    'not-text': 'no es un archivo de texto que KronForge pueda editar y no se toca.'
+};
+
 function printPlanSummary(result) {
     const {plan} = result;
-    const mode = result.dryRun ? 'DRY-RUN (sin escritura)' : result.applied ? 'APLICADO' : 'BLOQUEADO';
+    const mode = result.dryRun ? 'DRY-RUN (sin escritura)' : 'APLICADO';
     console.log(`KronForge ${plan.operation} [${mode}] · perfil: ${plan.profile || 'custom'}`);
     console.log(`  crear: ${plan.summary.create} · actualizar: ${plan.summary.update} · retirar: ${plan.summary.remove} · sin cambios: ${plan.summary.unchanged} · conflictos: ${plan.summary.conflict}`);
     for (const kept of plan.preserved) {
         if (kept.reason === 'team-skill') console.log(`  · Se conserva el skill del equipo: ${kept.target}`);
-        else if (kept.reason === 'team-file') console.log(`  · Se conserva el archivo del equipo: ${kept.target}${kept.missingImport ? '. Para que cargue AGENTS.md, agrégale una línea con @AGENTS.md' : ''}`);
-        else if (kept.reason === 'index-not-linked') console.log('  · Se conserva tu AGENTS.md. Copia en él la sección «Cuándo usar lo instalado» de .kronforge/AGENTS.suggested.md para que los agentes la reciban.');
         else console.log(`  · Se conserva por sus cambios locales y deja de actualizarse: ${kept.target}`);
     }
     for (const conflict of plan.conflicts) {
-        console.error(`  ✗ Conflicto (${conflict.reason}): ${conflict.target}`);
-    }
-    if (result.blockedByConflicts) {
-        console.error('Operación detenida para proteger archivos existentes/modificados. Usa --force solo si deseas sobrescribir.');
+        console.log(`  · ${conflict.target}: ${CONFLICTS[conflict.reason]}`);
     }
 }
 
@@ -203,7 +207,6 @@ try {
         });
         if (asJson) console.log(JSON.stringify(result, null, 2));
         else printPlanSummary(result);
-        if (result.blockedByConflicts) process.exitCode = 1;
     } else if (command === 'install') {
         const dir = readFlag('--dir') || process.cwd();
         if (!positionals.length) {
@@ -213,14 +216,12 @@ try {
             const result = await applyInstall(dir, {packs: positionals, dryRun, force});
             if (asJson) console.log(JSON.stringify(result, null, 2));
             else printPlanSummary(result);
-            if (result.blockedByConflicts) process.exitCode = 1;
         }
     } else if (command === 'update') {
         const dir = readFlag('--dir') || positionals[0] || process.cwd();
         const result = await applyInstall(dir, {update: true, dryRun, force});
         if (asJson) console.log(JSON.stringify(result, null, 2));
         else printPlanSummary(result);
-        if (result.blockedByConflicts) process.exitCode = 1;
     } else if (command === 'uninstall') {
         const dir = readFlag('--dir') || process.cwd();
         if (!positionals.length) {
@@ -232,13 +233,17 @@ try {
             else {
                 console.log(`KronForge uninstall [${result.dryRun ? 'DRY-RUN' : 'APLICADO'}]`);
                 console.log(`  eliminados: ${result.plan.operations.filter((op) => op.action === 'remove').length} · preservados por cambios locales: ${result.plan.preserved.length}`);
+                for (const kept of result.plan.preserved) console.log(`  · Se conserva: ${kept.target}`);
             }
         }
     } else if (command === 'rollback') {
         const dir = readFlag('--dir') || positionals[0] || process.cwd();
         const result = await rollbackInstall(dir, {dryRun});
         if (asJson) console.log(JSON.stringify(result, null, 2));
-        else console.log(`KronForge rollback [${result.dryRun ? 'DRY-RUN' : 'RESTAURADO'}] · snapshot: ${result.snapshotId}`);
+        else {
+            console.log(`KronForge rollback [${result.dryRun ? 'DRY-RUN' : 'RESTAURADO'}] · snapshot: ${result.snapshotId}`);
+            for (const kept of result.preserved || []) console.log(`  · Se conserva por sus cambios locales: ${kept.target}`);
+        }
     } else if (command === 'context') {
         const dir = readFlag('--dir') || positionals[0] || process.cwd();
         const task = readFlag('--task');

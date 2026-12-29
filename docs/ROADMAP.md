@@ -48,7 +48,7 @@ Las cuatro primeras tareas son las que más cambian el resultado. Sin ellas, lo 
 | 3.6-1 | Corregir el front matter de `systematic-debugging` y rechazar YAML inválido en `validate` | — | hecho |
 | 3.6-2 | Instalar cada skill en `.agents/skills/<nombre>/` y, con Claude Code, también en `.claude/skills/<nombre>/`, con sus recursos y enlaces | p01 | hecho |
 | 3.6-3 | `CLAUDE.md` con `@AGENTS.md`. En `AGENTS.md`, un índice corto de lo instalado y cuándo usarlo. Retirar `.codex/AGENTS.md` y las lecturas obligatorias de Cursor | p02, p03, p16 | hecho |
-| 3.6-4 | Escribir solo dentro de un bloque marcado. Un archivo previo no impide instalar, y `uninstall` y `rollback` dejan el repositorio como estaba | p04, p05, p15; la p17 quedó resuelta con la 3.6-3 | pendiente |
+| 3.6-4 | Escribir solo dentro de un bloque marcado. Un archivo previo no impide instalar, y `uninstall` y `rollback` dejan el repositorio como estaba | p04, p05, p15; la p17 quedó resuelta con la 3.6-3 | hecho |
 | 3.6-5 | Detectar `uv` y monorepos, y distinguir un comando detectado de uno ejecutado con éxito | p10, p11 | pendiente |
 | 3.6-6 | Secretos: más formatos, `.env` y archivos sin extensión, aviso cuando no se lee todo y sin alarmas por datos de prueba | p08, p09 | pendiente |
 | 3.6-7 | Memoria sin sobrescrituras, checkpoints sin verificar por defecto, aprobación humana solo si la hubo, informe con commit y huella estable, y presupuesto de contexto con la densidad medida | p06, p07, p18, p19, p20 | pendiente |
@@ -60,7 +60,9 @@ La 3.6-1 se terminó el 2026-12-29 y sigue sin publicar. Claude Code 2.1.220 mue
 
 La 3.6-2 también está hecha y sin publicar. Claude Code recibe con su descripción los 4 skills que instala cada uno de los tres perfiles; antes, ninguno. `update` mueve los skills de una instalación anterior, `rollback` los devuelve y un skill propio con el mismo nombre se respeta. Otros clientes se contrastaron solo con su documentación.
 
-La 3.6-3 está hecha y sin publicar. Claude Code recibe `AGENTS.md` con el índice de lo instalado en los tres perfiles; antes, en ninguno. El contexto que añade KronForge a cada sesión, con los skills, va de 3.476 bytes en `startup` a 5.760 en `enterprise`. Si el equipo ya tiene su `AGENTS.md`, el índice queda en `.kronforge/AGENTS.suggested.md` y hay que copiarlo a mano: eso lo cierra la 3.6-4.
+La 3.6-3 está hecha y sin publicar. Claude Code recibe `AGENTS.md` con el índice de lo instalado en los tres perfiles; antes, en ninguno. El contexto que añade KronForge a cada sesión, con los skills, va de 3.482 bytes en `startup` a 5.766 en `enterprise`.
+
+La 3.6-4 está hecha y sin publicar, con el contrato de [ADR-0014](adr/ADR-0014-managed-block.md). Se ensayó en copias de los otros 10 repositorios Kron: `init` solo agrega 18 líneas al `AGENTS.md` de cada uno, y tanto `rollback` como `uninstall` lo devuelven byte a byte. `uninstall` conserva `.kronforge/history/` para poder deshacerlo.
 
 **Termina cuando:**
 

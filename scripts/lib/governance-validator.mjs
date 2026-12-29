@@ -2,7 +2,7 @@ import {lstat, readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {detectRepository} from './detector.mjs';
 import {frontMatterProblems} from './front-matter.mjs';
-import {matchesDigest} from './installer.mjs';
+import {isIntact} from './managed-block.mjs';
 
 const SECRET_PATTERNS = [
     {id: 'PRIVATE_KEY', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/},
@@ -154,7 +154,7 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
                     if (stat.isSymbolicLink()) {
                         lockIssues += 1;
                         errors.push({code: 'LOCK_SYMLINK', path: item.target, message: `Archivo gestionado reemplazado por symlink: ${item.target}`});
-                    } else if (!matchesDigest(await readFile(targetPath), item.sha256)) {
+                    } else if (!isIntact(await readFile(targetPath), item)) {
                         warnings.push({code: 'LOCK_DRIFT', path: item.target, message: `Deriva detectada respecto al lock SHA-256 en ${item.target}`});
                     }
                 } catch {

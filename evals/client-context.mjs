@@ -23,6 +23,10 @@ const LAYOUTS = {
     'init startup': kron('--profile', 'startup'),
     'init opensource': kron('--profile', 'opensource'),
     'init enterprise': kron('--profile', 'enterprise'),
+    'init sobre archivos del equipo': async (dir) => {
+        await put(dir, {'AGENTS.md': '# Reglas\n', 'CLAUDE.md': '# Notas del equipo\n'});
+        await kron('--profile', 'startup')(dir);
+    },
     'solo AGENTS.md': (dir) => put(dir, {'AGENTS.md': '# Reglas\n'}),
     'CLAUDE.md importa AGENTS.md': (dir) => put(dir, {'AGENTS.md': '# Reglas\n', 'CLAUDE.md': '@AGENTS.md\n'}),
     'skills en .agents/skills': skillsIn('.agents/skills', '\n'),

@@ -31,7 +31,18 @@ export function listSupportedAdapters() {
     return Object.values(SUPPORTED_ADAPTERS);
 }
 
-export function renderAgentsMarkdown(detection, profileId, {skills = [], guides = []} = {}) {
+function renderIndex({skills = [], guides = []}) {
+    if (!guides.length) return 'Sin packs instalados todavía.';
+    const skillsLine = skills.length ? `Skills, en \`.agents/skills/\`: ${skills.map((name) => `\`${name}\``).join(', ')}.\n\n` : '';
+    return `${skillsLine}Guías, en \`.kronforge/packs/\`. Abre solo la que corresponda a tu tarea:\n\n${guides.map(({file, useCase}) => `- ${useCase}: \`${file}\``).join('\n')}`;
+}
+
+// Para un AGENTS.md que ya existía: solo el índice, sin repetir ni contradecir lo que escribió el equipo.
+export function renderAgentsIndex(installed) {
+    return `## Cuándo usar lo instalado por KronForge\n\n${renderIndex(installed)}\n`;
+}
+
+export function renderAgentsMarkdown(detection, profileId, installed = {}) {
     const detectedLanguages = detection.languages.length ? detection.languages.join(', ') : 'No detectado automáticamente';
     const detectedManagers = detection.packageManagers.length ? detection.packageManagers.join(', ') : 'No detectado automáticamente';
     const commandLines = Object.entries(detection.commands || {});
@@ -39,14 +50,9 @@ export function renderAgentsMarkdown(detection, profileId, {skills = [], guides 
         ? commandLines.map(([name, cmd]) => `- **${name}:** \`${cmd}\``).join('\n')
         : '- Ningún comando verificado automáticamente todavía. Documenta solo comandos reales existentes en este repositorio.';
 
-    const skillsLine = skills.length ? `Skills, en \`.agents/skills/\`: ${skills.map((name) => `\`${name}\``).join(', ')}.\n\n` : '';
-    const index = guides.length
-        ? `${skillsLine}Guías, en \`.kronforge/packs/\`. Abre solo la que corresponda a tu tarea:\n\n${guides.map(({file, useCase}) => `- ${useCase}: \`${file}\``).join('\n')}`
-        : 'Sin packs instalados todavía.';
-
     return `# AGENTS.md — ${detection.name}
 
-> Contexto agents-first generado por KronForge (perfil \`${profileId}\`). Mantén este archivo sincronizado con la evidencia real del repositorio.
+> Contexto generado por KronForge (perfil \`${profileId}\`). Escribe las reglas del equipo fuera de este bloque: si algo se contradice, vale lo de fuera.
 
 ## Stack detectado
 
@@ -61,7 +67,7 @@ ${commandsSection}
 
 ## Cuándo usar lo instalado
 
-${index}
+${renderIndex(installed)}
 
 ## Reglas operativas
 
@@ -97,10 +103,12 @@ Sigue \`AGENTS.md\`, en la raíz. Su índice dice qué guía abrir según la tar
     }
 
     // Claude Code y Gemini CLI importan el archivo; un enlace no lo carga.
+    // Si el archivo del equipo ya cumple `linked`, no hace falta agregarle nada.
     const text = {
         claude: '@AGENTS.md\n',
         gemini: '@./AGENTS.md\n',
         copilot: 'Sigue las instrucciones de [`AGENTS.md`](../AGENTS.md).\n'
     }[adapterId];
-    return {target: adapter.target, bytes: Buffer.from(text, 'utf8')};
+    const linked = adapterId === 'copilot' ? /AGENTS\.md/ : /(?:^|\s)@(?:\.\/)?AGENTS\.md(?=\s|$)/;
+    return {target: adapter.target, bytes: Buffer.from(text, 'utf8'), linked};
 }

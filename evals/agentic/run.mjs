@@ -48,7 +48,7 @@ async function promptFor(item, arm) {
 // Huella de lo que define una ejecución: petición, repositorio, evaluación y contenido de KronForge. Si cambia, lo medido antes no cuenta.
 async function fingerprint(item, arm) {
     const installed = item.kind === 'skill' && arm !== 'sin-kronforge' ? SKILLS : null;
-    const installer = arm === 'como-se-publica' ? await Promise.all(['packs', 'installer', 'context-generator'].map((name) => readFile(path.join(ROOT, `scripts/lib/${name}.mjs`), 'utf8'))) : [];
+    const installer = arm === 'como-se-publica' ? await Promise.all(['packs', 'installer', 'context-generator', 'managed-block'].map((name) => readFile(path.join(ROOT, `scripts/lib/${name}.mjs`), 'utf8').catch(() => ''))) : [];
     const parts = [await promptFor(item, arm), item.files, item.commits ?? [], String(item.grade), installed, ...installer];
     return createHash('sha256').update(JSON.stringify(parts, (_, v) => typeof v === 'string' ? lf(v) : v)).digest('hex').slice(0, 12);
 }
