@@ -4,7 +4,7 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ---
 
-## Sin publicar
+## [3.6.0] - 2026-12-29
 
 - **Auditoría de la versión 3.5.0** con [conclusiones](audits/KRONFORGE_AUDIT_2026-12.md) y [ficha de cada activo](audits/KRONFORGE_AUDIT_2026-12_ASSETS.md). Falta medir el efecto en agentes.
 - **Evaluaciones reproducibles** en [`evals/`](../evals/README.md): contenido que llega al cliente, 21 fallas conocidas, búsqueda de activos, ecosistema y comparación de agentes con y sin KronForge. No forman parte del paquete npm.
