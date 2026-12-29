@@ -1,0 +1,256 @@
+{
+  "schema": "kronforge-agentic/1",
+  "model": [
+    "claude-haiku-4-5-20251001"
+  ],
+  "client": [
+    "2.1.220"
+  ],
+  "runs": 8,
+  "invalid": 0,
+  "spentUsd": 0.86,
+  "byArm": {
+    "skill/sin-kronforge": {
+      "n": 2,
+      "passed": 0,
+      "passRate": 0,
+      "vsReference": null,
+      "score": 0.5,
+      "scoreSd": 0.24,
+      "turns": 14,
+      "costUsd": 0.0845,
+      "inputTokens": 258909,
+      "outputTokens": 5072,
+      "seconds": 70.8,
+      "activated": 0,
+      "readKronforge": 0,
+      "timedOut": 0
+    },
+    "skill/carpeta-nativa": {
+      "n": 2,
+      "passed": 1,
+      "passRate": 0.5,
+      "vsReference": {
+        "points": 50,
+        "low": -27,
+        "high": 91
+      },
+      "score": 0.83,
+      "scoreSd": 0.24,
+      "turns": 18,
+      "costUsd": 0.1689,
+      "inputTokens": 472510,
+      "outputTokens": 15068,
+      "seconds": 136.1,
+      "activated": 0,
+      "readKronforge": 0,
+      "timedOut": 0
+    },
+    "skill/invocado": {
+      "n": 2,
+      "passed": 1,
+      "passRate": 0.5,
+      "vsReference": {
+        "points": 50,
+        "low": -27,
+        "high": 91
+      },
+      "score": 0.67,
+      "scoreSd": 0.47,
+      "turns": 15.5,
+      "costUsd": 0.0924,
+      "inputTokens": 300086,
+      "outputTokens": 6094,
+      "seconds": 81.7,
+      "activated": 2,
+      "readKronforge": 0,
+      "timedOut": 0
+    },
+    "skill/como-se-publica": {
+      "n": 2,
+      "passed": 1,
+      "passRate": 0.5,
+      "vsReference": {
+        "points": 50,
+        "low": -27,
+        "high": 91
+      },
+      "score": 0.83,
+      "scoreSd": 0.24,
+      "turns": 14,
+      "costUsd": 0.083,
+      "inputTokens": 264730,
+      "outputTokens": 5797,
+      "seconds": 77.9,
+      "activated": 0,
+      "readKronforge": 0,
+      "timedOut": 0
+    }
+  },
+  "byCase": {
+    "depurar-estado-compartido": {
+      "skill/sin-kronforge": {
+        "n": 1,
+        "passed": 0,
+        "passRate": 0,
+        "vsReference": null,
+        "score": 0.67,
+        "scoreSd": 0,
+        "turns": 13,
+        "costUsd": 0.0744,
+        "inputTokens": 228447,
+        "outputTokens": 2609,
+        "seconds": 52.6,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/carpeta-nativa": {
+        "n": 1,
+        "passed": 0,
+        "passRate": 0,
+        "vsReference": {
+          "points": 0,
+          "low": -79,
+          "high": 79
+        },
+        "score": 0.67,
+        "scoreSd": 0,
+        "turns": 14,
+        "costUsd": 0.0568,
+        "inputTokens": 256014,
+        "outputTokens": 2681,
+        "seconds": 55.3,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/invocado": {
+        "n": 1,
+        "passed": 0,
+        "passRate": 0,
+        "vsReference": {
+          "points": 0,
+          "low": -79,
+          "high": 79
+        },
+        "score": 0.33,
+        "scoreSd": 0,
+        "turns": 12,
+        "costUsd": 0.0568,
+        "inputTokens": 213067,
+        "outputTokens": 3156,
+        "seconds": 56.4,
+        "activated": 1,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/como-se-publica": {
+        "n": 1,
+        "passed": 0,
+        "passRate": 0,
+        "vsReference": {
+          "points": 0,
+          "low": -79,
+          "high": 79
+        },
+        "score": 0.67,
+        "scoreSd": 0,
+        "turns": 14,
+        "costUsd": 0.0705,
+        "inputTokens": 276891,
+        "outputTokens": 4016,
+        "seconds": 64.6,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      }
+    },
+    "funcion-con-especificacion": {
+      "skill/sin-kronforge": {
+        "n": 1,
+        "passed": 0,
+        "passRate": 0,
+        "vsReference": null,
+        "score": 0.33,
+        "scoreSd": 0,
+        "turns": 15,
+        "costUsd": 0.0946,
+        "inputTokens": 289371,
+        "outputTokens": 7535,
+        "seconds": 89,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/como-se-publica": {
+        "n": 1,
+        "passed": 1,
+        "passRate": 1,
+        "vsReference": {
+          "points": 100,
+          "low": -12,
+          "high": 100
+        },
+        "score": 1,
+        "scoreSd": 0,
+        "turns": 14,
+        "costUsd": 0.0955,
+        "inputTokens": 252568,
+        "outputTokens": 7578,
+        "seconds": 91.2,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/invocado": {
+        "n": 1,
+        "passed": 1,
+        "passRate": 1,
+        "vsReference": {
+          "points": 100,
+          "low": -12,
+          "high": 100
+        },
+        "score": 1,
+        "scoreSd": 0,
+        "turns": 19,
+        "costUsd": 0.1279,
+        "inputTokens": 387105,
+        "outputTokens": 9032,
+        "seconds": 106.9,
+        "activated": 1,
+        "readKronforge": 0,
+        "timedOut": 0
+      },
+      "skill/carpeta-nativa": {
+        "n": 1,
+        "passed": 1,
+        "passRate": 1,
+        "vsReference": {
+          "points": 100,
+          "low": -12,
+          "high": 100
+        },
+        "score": 1,
+        "scoreSd": 0,
+        "turns": 22,
+        "costUsd": 0.2811,
+        "inputTokens": 689005,
+        "outputTokens": 27455,
+        "seconds": 216.8,
+        "activated": 0,
+        "readKronforge": 0,
+        "timedOut": 0
+      }
+    },
+    "refactor-con-rarezas": {},
+    "prompt-pruebas-unitarias": {},
+    "prompt-imagen-docker": {},
+    "auditar-documentacion": {},
+    "publicar-en-pages": {},
+    "cambiar-un-prompt": {},
+    "revisar-un-cambio": {},
+    "prompt-auditoria-seguridad": {}
+  }
+}
