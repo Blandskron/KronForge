@@ -47,6 +47,7 @@ useCases: []
 - `type` debe ser un ID de `typeDefinitions`.
 - `category` debe coincidir con la categoría declarada por el tipo.
 - `status` puede ser `draft`, `stable` o `deprecated`.
+- El front matter es YAML válido: un valor que contiene `: ` o ` #` va entre comillas.
 - `version` sigue SemVer.
 - `level` y `difficulty` pueden ser `foundation`, `intermediate` o `advanced`. Durante schema v3 ambos se conservan por compatibilidad y deben coincidir.
 - `projects` describe alcances aplicables sin asumir un stack.

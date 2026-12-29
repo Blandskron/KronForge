@@ -21,8 +21,9 @@ const SUPPORTED_ADAPTERS = {
     },
     codex: {
         id: 'codex',
-        target: '.codex/AGENTS.md',
-        title: 'Adaptador para OpenAI Codex'
+        // Codex lee el AGENTS.md de la raíz: no necesita un archivo propio.
+        target: 'AGENTS.md',
+        title: 'OpenAI Codex'
     }
 };
 
@@ -30,7 +31,7 @@ export function listSupportedAdapters() {
     return Object.values(SUPPORTED_ADAPTERS);
 }
 
-export function renderAgentsMarkdown(detection, profileId, packIds) {
+export function renderAgentsMarkdown(detection, profileId, {skills = [], guides = []} = {}) {
     const detectedLanguages = detection.languages.length ? detection.languages.join(', ') : 'No detectado automáticamente';
     const detectedManagers = detection.packageManagers.length ? detection.packageManagers.join(', ') : 'No detectado automáticamente';
     const commandLines = Object.entries(detection.commands || {});
@@ -38,9 +39,10 @@ export function renderAgentsMarkdown(detection, profileId, packIds) {
         ? commandLines.map(([name, cmd]) => `- **${name}:** \`${cmd}\``).join('\n')
         : '- Ningún comando verificado automáticamente todavía. Documenta solo comandos reales existentes en este repositorio.';
 
-    const packsList = packIds.length
-        ? packIds.map((pack) => `- \`.kronforge/packs/${pack}/\``).join('\n')
-        : '- Sin packs instalados todavía.';
+    const skillsLine = skills.length ? `Skills, en \`.agents/skills/\`: ${skills.map((name) => `\`${name}\``).join(', ')}.\n\n` : '';
+    const index = guides.length
+        ? `${skillsLine}Guías, en \`.kronforge/packs/\`. Abre solo la que corresponda a tu tarea:\n\n${guides.map(({file, useCase}) => `- ${useCase}: \`${file}\``).join('\n')}`
+        : 'Sin packs instalados todavía.';
 
     return `# AGENTS.md — ${detection.name}
 
@@ -57,9 +59,9 @@ export function renderAgentsMarkdown(detection, profileId, packIds) {
 
 ${commandsSection}
 
-## Capacidades KronForge instaladas
+## Cuándo usar lo instalado
 
-${packsList}
+${index}
 
 ## Reglas operativas
 
@@ -72,11 +74,14 @@ ${packsList}
 `;
 }
 
+// Devuelve null si el cliente lee AGENTS.md sin ayuda.
 export function renderAdapterFile(adapterId, projectName) {
     const adapter = SUPPORTED_ADAPTERS[adapterId];
     if (!adapter) {
         throw new Error(`Adaptador no soportado: ${adapterId}. Disponibles: ${Object.keys(SUPPORTED_ADAPTERS).join(', ')}`);
     }
+
+    if (adapter.target === 'AGENTS.md') return null;
 
     if (adapterId === 'cursor') {
         return {
@@ -86,23 +91,16 @@ description: KronForge agents-first operational rules for ${projectName}
 alwaysApply: true
 ---
 
-Lee \`AGENTS.md\` y los packs activos en \`.kronforge/packs/\` antes de modificar el repositorio.
-Este adaptador no reemplaza \`AGENTS.md\` ni relaja pruebas, permisos o seguridad.
+Sigue \`AGENTS.md\`, en la raíz. Su índice dice qué guía abrir según la tarea: no hace falta leerlas todas.
 `, 'utf8')
         };
     }
 
-    return {
-        target: adapter.target,
-        bytes: Buffer.from(`# ${adapter.title} — ${projectName}
-
-Este adaptador no reemplaza [\`AGENTS.md\`](AGENTS.md).
-
-## Contexto obligatorio
-
-1. Lee \`AGENTS.md\` antes de proponer o aplicar cambios.
-2. Consulta los packs activos instalados en \`.kronforge/packs/\`.
-3. Respeta los comandos reales verificados del repositorio y entrega evidencia reproducible.
-`, 'utf8')
-    };
+    // Claude Code y Gemini CLI importan el archivo; un enlace no lo carga.
+    const text = {
+        claude: '@AGENTS.md\n',
+        gemini: '@./AGENTS.md\n',
+        copilot: 'Sigue las instrucciones de [`AGENTS.md`](../AGENTS.md).\n'
+    }[adapterId];
+    return {target: adapter.target, bytes: Buffer.from(text, 'utf8')};
 }

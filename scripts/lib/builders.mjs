@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {lstat, mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {yamlScalar} from './front-matter.mjs';
 
 const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -30,7 +31,7 @@ export async function scaffoldSkill(targetDir, options = {}) {
 
     const content = `---
 name: ${name}
-description: ${summary} Úsala cuando el equipo necesite ejecutar ${title} de forma repetible y verificable.
+description: ${yamlScalar(`${summary} Úsala cuando el equipo necesite ejecutar ${title} de forma repetible y verificable.`)}
 license: MIT
 allowed-tools: Read Grep Glob Bash
 metadata:

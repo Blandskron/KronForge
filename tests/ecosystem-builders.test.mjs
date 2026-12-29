@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildPackManifest, evaluateSkills, scaffoldSkill, verifyPackManifest} from '../scripts/api.mjs';
+import {frontMatterProblems} from '../scripts/lib/front-matter.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'scripts', 'cli.mjs');
@@ -28,6 +29,18 @@ test('scaffoldSkill crea una skill conforme a agentskills.io que aprueba evaluat
         const evaluation = await evaluateSkills(dir);
         assert.equal(evaluation.total, 1);
         assert.equal(evaluation.passed, 1);
+    });
+});
+
+test('scaffoldSkill escribe YAML válido aunque el resumen lleve dos puntos, comillas o #', async () => {
+    await withTempDir(async (dir) => {
+        const summary = 'Revisa "todo": código, pruebas y el issue #12.';
+        const {path: file} = await scaffoldSkill(dir, {name: 'revision', summary});
+        const source = await readFile(path.join(dir, file), 'utf8');
+
+        assert.deepEqual(frontMatterProblems(source), []);
+        assert.ok(JSON.parse(source.match(/^description: (.+)$/m)[1]).startsWith(summary));
+        assert.equal((await evaluateSkills(dir)).passed, 1);
     });
 });
 

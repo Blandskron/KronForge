@@ -49,6 +49,7 @@
     "scripts/api.d.ts",
     "scripts/cli.mjs",
     "scripts/lib/detector.mjs",
+    "scripts/lib/front-matter.mjs",
     "scripts/lib/context-discovery.mjs",
     "scripts/lib/governance-validator.mjs",
     "scripts/lib/assurance.mjs",

@@ -1,7 +1,8 @@
-import {createHash} from 'node:crypto';
 import {lstat, readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {detectRepository} from './detector.mjs';
+import {frontMatterProblems} from './front-matter.mjs';
+import {matchesDigest} from './installer.mjs';
 
 const SECRET_PATTERNS = [
     {id: 'PRIVATE_KEY', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/},
@@ -20,10 +21,6 @@ const UNSAFE_REMOTE_EXEC_PATTERNS = [
 
 const TEXT_EXTENSIONS = new Set(['.md', '.txt', '.json', '.yml', '.yaml', '.js', '.mjs', '.cjs', '.ts', '.py', '.go', '.rs', '.sh', '.ps1', '.env', '.toml']);
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'coverage', '.venv', 'venv', 'target']);
-
-function sha256(bytes) {
-    return createHash('sha256').update(bytes).digest('hex');
-}
 
 async function walkFiles(root, current = root, depth = 0, limit = 400, acc = []) {
     if (depth > 6 || acc.length >= limit) return acc;
@@ -119,6 +116,11 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
         const content = await readFile(file, 'utf8').catch(() => '');
         const {data, body} = parseSimpleFrontMatter(content);
         const dirName = path.basename(path.dirname(file));
+        const yaml = frontMatterProblems(content);
+        if (yaml.length) {
+            skillIssues += 1;
+            errors.push({code: 'INVALID_SKILL_YAML', path: rel, message: `${rel} tiene un front matter que un cliente puede rechazar o recortar: ${yaml.map((p) => `línea ${p.line}, ${p.message}`).join('; ')}`});
+        }
         if (!data?.name || !data?.description) {
             skillIssues += 1;
             errors.push({code: 'INVALID_SKILL_FRONTMATTER', path: rel, message: `SKILL.md sin name/description válidos: ${rel}`});
@@ -152,7 +154,7 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
                     if (stat.isSymbolicLink()) {
                         lockIssues += 1;
                         errors.push({code: 'LOCK_SYMLINK', path: item.target, message: `Archivo gestionado reemplazado por symlink: ${item.target}`});
-                    } else if (sha256(await readFile(targetPath)) !== item.sha256) {
+                    } else if (!matchesDigest(await readFile(targetPath), item.sha256)) {
                         warnings.push({code: 'LOCK_DRIFT', path: item.target, message: `Deriva detectada respecto al lock SHA-256 en ${item.target}`});
                     }
                 } catch {

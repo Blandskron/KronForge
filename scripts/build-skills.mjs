@@ -9,6 +9,7 @@
 import {mkdir, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
+import {yamlScalar} from './lib/front-matter.mjs';
 import {exists, fromRoot, parseFrontMatter, readJson, readText, toPosix} from './lib/repository.mjs';
 
 const OUTPUT_DIR = fromRoot('skills');
@@ -20,7 +21,7 @@ const CHECK_ONLY = process.argv.includes('--check');
 const SPEC_FIELDS = ['name', 'description', 'license', 'allowed-tools'];
 
 function quote(value) {
-    return `"${String(value).replace(/"/g, '\\"')}"`;
+    return JSON.stringify(String(value));
 }
 
 function rewriteLinks(body, fromDirectory, toDirectory) {
@@ -32,6 +33,8 @@ function rewriteLinks(body, fromDirectory, toDirectory) {
         if (!pathname) return match;
 
         const absolute = path.resolve(fromDirectory, decodeURIComponent(pathname));
+        // Los recursos propios del skill viajan con él y conservan su ruta.
+        if (absolute.startsWith(fromDirectory + path.sep)) return match;
         let relative = toPosix(path.relative(toDirectory, absolute));
         if (!relative.startsWith('.')) relative = `./${relative}`;
         return `${open}${fragment ? `${relative}#${fragment}` : relative}${close}`;
@@ -44,7 +47,7 @@ function renderFrontMatter(data, asset) {
     for (const field of SPEC_FIELDS) {
         const value = data[field];
         if (value === undefined || value === '' || value === null) continue;
-        lines.push(`${field}: ${value}`);
+        lines.push(`${field}: ${yamlScalar(value)}`);
     }
 
     // `compatibility` en el repositorio significa neutralidad de modelo o herramienta;
@@ -102,7 +105,15 @@ async function buildSkill(asset) {
         renderProvenance(asset, outputDirectory)
     ].join('\n');
 
-    return {name: data.name, file: path.join(outputDirectory, 'SKILL.md'), content};
+    // Guiones, referencias y demás recursos que acompañan al skill.
+    const folder = path.dirname(canonical);
+    const entries = await readdir(folder, {recursive: true, withFileTypes: true});
+    const resources = await Promise.all(entries
+        .map((entry) => ({entry, source: path.join(entry.parentPath, entry.name)}))
+        .filter(({entry, source}) => entry.isFile() && source !== canonical)
+        .map(async ({source}) => ({file: path.join(outputDirectory, path.relative(folder, source)), content: await readText(source)})));
+
+    return {name: data.name, file: path.join(outputDirectory, 'SKILL.md'), content, resources};
 }
 
 function renderIndex(skills) {
@@ -142,7 +153,7 @@ for (const asset of skillAssets) {
 built.sort((left, right) => left.name.localeCompare(right.name));
 
 const files = [
-    ...built.map((skill) => ({file: skill.file, content: skill.content})),
+    ...built.flatMap((skill) => [{file: skill.file, content: skill.content}, ...skill.resources]),
     {file: path.join(OUTPUT_DIR, 'README.md'), content: renderIndex(built)}
 ];
 
@@ -156,7 +167,7 @@ if (CHECK_ONLY) {
             continue;
         }
         const current = (await readText(file)).replace(/\r\n?/g, '\n');
-        if (current !== content) problems.push(`desactualizado ${relative}`);
+        if (current !== content.replace(/\r\n?/g, '\n')) problems.push(`desactualizado ${relative}`);
     }
 
     const expected = new Set([...built.map((skill) => skill.name), 'README.md']);

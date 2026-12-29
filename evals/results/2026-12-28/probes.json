@@ -1,0 +1,335 @@
+{
+  "summary": {
+    "schema": "kronforge-probes/1",
+    "probes": 21,
+    "resolved": 0
+  },
+  "rows": [
+    {
+      "probe": "p01_greenfield_native_discovery",
+      "goal": "los skills instalados quedan donde un cliente los busca",
+      "resolved": false,
+      "observed": {
+        "startup": {
+          "files": 15,
+          "packFiles": 13,
+          "packBytes": 47554,
+          "skillFiles": 4,
+          "nativelyDiscoverable": 0,
+          "example": ".kronforge/packs/testing/safe-refactoring.SKILL.md",
+          "adapters": [
+            "AGENTS.md"
+          ]
+        },
+        "opensource": {
+          "files": 23,
+          "packFiles": 20,
+          "packBytes": 91147,
+          "skillFiles": 4,
+          "nativelyDiscoverable": 0,
+          "example": ".kronforge/packs/testing/safe-refactoring.SKILL.md",
+          "adapters": [
+            ".github/copilot-instructions.md",
+            "AGENTS.md"
+          ]
+        },
+        "enterprise": {
+          "files": 42,
+          "packFiles": 36,
+          "packBytes": 152586,
+          "skillFiles": 4,
+          "nativelyDiscoverable": 0,
+          "example": ".kronforge/packs/testing/safe-refactoring.SKILL.md",
+          "adapters": [
+            ".cursor/rules/kronforge.mdc",
+            ".github/copilot-instructions.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "GEMINI.md"
+          ]
+        }
+      }
+    },
+    {
+      "probe": "p02_brownfield_visibility",
+      "goal": "con AGENTS.md previo, algo apunta a lo instalado o el CLI avisa",
+      "resolved": false,
+      "observed": {
+        "applied": true,
+        "packFiles": 13,
+        "agentsMentionsPacks": false,
+        "filesOutsideKronforgeThatPointToPacks": [],
+        "cliWarnsUser": false
+      }
+    },
+    {
+      "probe": "p03_install_without_init",
+      "goal": "install deja un punto de entrada",
+      "resolved": false,
+      "observed": {
+        "files": [
+          ".kronforge/lock.json",
+          ".kronforge/packs/security/dependency-vulnerability-audit.prompt.md",
+          ".kronforge/packs/security/least-privilege-skill-tools.pattern.md",
+          ".kronforge/packs/security/owasp-agentic-skills-top-10.checklist.md",
+          ".kronforge/packs/security/security-audit.prompt.md",
+          "package.json"
+        ],
+        "anyEntryPoint": false
+      }
+    },
+    {
+      "probe": "p04_rollback_after_first_init",
+      "goal": "rollback deshace el primer init",
+      "resolved": false,
+      "observed": {
+        "exit": 1,
+        "message": "Error: No hay snapshots disponibles en .kronforge/history para ejecutar rollback."
+      }
+    },
+    {
+      "probe": "p05_uninstall_residue",
+      "goal": "desinstalar no deja archivos que apunten a packs borrados",
+      "resolved": false,
+      "observed": {
+        "residual": [
+          ".cursor/rules/kronforge.mdc",
+          ".github/copilot-instructions.md",
+          ".kronforge/lock.json",
+          "AGENTS.md",
+          "CLAUDE.md",
+          "GEMINI.md"
+        ],
+        "stillPointToDeletedPacks": [
+          ".cursor/rules/kronforge.mdc",
+          ".github/copilot-instructions.md",
+          "AGENTS.md",
+          "CLAUDE.md",
+          "GEMINI.md"
+        ]
+      }
+    },
+    {
+      "probe": "p06_memory_overwrite",
+      "goal": "dos notas conviven, entran al índice y no se marcan verificadas",
+      "resolved": false,
+      "observed": {
+        "notesSaved": 2,
+        "notesOnDisk": 1,
+        "firstNoteSurvives": false,
+        "claimsVerified": true,
+        "indexListsNotes": false
+      }
+    },
+    {
+      "probe": "p07_checkpoint_claims_verified",
+      "goal": "un checkpoint sin evidencia no dice VERIFIED",
+      "resolved": false,
+      "observed": {
+        "statusWithoutAnyEvidence": "VERIFIED",
+        "evidence": []
+      }
+    },
+    {
+      "probe": "p08_secret_detection",
+      "goal": "detecta al menos 12 de 14 secretos sintéticos",
+      "resolved": false,
+      "observed": {
+        "recall": "2/14",
+        "res": {
+          "aws_in_tsx": "MISSED",
+          "aws_in_html": "MISSED",
+          "aws_in_dotenv_prod": "MISSED",
+          "aws_in_dotenv": "MISSED",
+          "pem_file": "MISSED",
+          "gitlab_pat": "MISSED",
+          "aws_in_json": "detected",
+          "google_api_key": "MISSED",
+          "github_oauth": "MISSED",
+          "slack_token": "MISSED",
+          "github_pat_classic": "detected",
+          "db_url_password": "MISSED",
+          "openai_project_key": "MISSED",
+          "anthropic_key": "MISSED"
+        }
+      }
+    },
+    {
+      "probe": "p09_scan_cap_silent",
+      "goal": "si no lee todo, lo informa",
+      "resolved": false,
+      "observed": {
+        "status": "PASS",
+        "scanned": 400,
+        "total": 421,
+        "reportsTruncation": false
+      }
+    },
+    {
+      "probe": "p10_detect_monorepo",
+      "goal": "detecta comandos en un monorepo",
+      "resolved": false,
+      "observed": {
+        "languages": [],
+        "commands": {}
+      }
+    },
+    {
+      "probe": "p11_detect_uv",
+      "goal": "usa uv run en proyectos uv",
+      "resolved": false,
+      "observed": {
+        "packageManagers": [
+          "uv"
+        ],
+        "commands": {
+          "test": "pytest",
+          "lint": "ruff check ."
+        },
+        "correctWouldBe": "uv run pytest"
+      }
+    },
+    {
+      "probe": "p12_score_gaming_empty_shell",
+      "goal": "un repositorio vacío no aprueba",
+      "resolved": false,
+      "observed": {
+        "contentBytes": 8,
+        "total": 100,
+        "grade": "A",
+        "verdict": "PASS",
+        "missed": []
+      }
+    },
+    {
+      "probe": "p13_skill_eval_accepts_garbage",
+      "goal": "un skill sin contenido no aprueba",
+      "resolved": false,
+      "observed": {
+        "skill": "basura",
+        "path": "skills/basura/SKILL.md",
+        "lines": 5,
+        "score": 100,
+        "verdict": "PASS",
+        "checks": {
+          "hasName": true,
+          "hasDescription": true,
+          "underLineLimit": true,
+          "hasProcedure": true,
+          "hasRestrictions": true,
+          "noUnsafeRemote": true
+        }
+      }
+    },
+    {
+      "probe": "p14_skill_eval_ignores_agents_dir",
+      "goal": "evalúa los skills de las rutas nativas",
+      "resolved": false,
+      "observed": {
+        "evaluated": 0
+      }
+    },
+    {
+      "probe": "p15_following_instructions_breaks_update",
+      "goal": "editar AGENTS.md no bloquea ni se pierde",
+      "resolved": false,
+      "observed": {
+        "agentsSaysKeepInSync": true,
+        "updateBlocked": true,
+        "installOtherPackBlocked": true,
+        "forceDestroysTeamRule": true,
+        "forcedApplied": true
+      }
+    },
+    {
+      "probe": "p16_adapter_links",
+      "goal": "los adaptadores apuntan bien y no obligan a leer todo",
+      "resolved": false,
+      "observed": {
+        "CLAUDE.md": {
+          "link": "AGENTS.md",
+          "resolvesToRootAgents": true,
+          "pointsToItself": false,
+          "broken": false
+        },
+        "GEMINI.md": {
+          "link": "AGENTS.md",
+          "resolvesToRootAgents": true,
+          "pointsToItself": false,
+          "broken": false
+        },
+        ".github/copilot-instructions.md": {
+          "link": "AGENTS.md",
+          "resolvesToRootAgents": false,
+          "pointsToItself": false,
+          "broken": true
+        },
+        ".codex/AGENTS.md": {
+          "link": "AGENTS.md",
+          "resolvesToRootAgents": false,
+          "pointsToItself": true,
+          "broken": false
+        },
+        "cursorOrdersReadingAllPacksAlways": true
+      }
+    },
+    {
+      "probe": "p17_existing_claude_md_blocks_init",
+      "goal": "un CLAUDE.md previo no impide instalar",
+      "resolved": false,
+      "observed": {
+        "applied": false,
+        "blocked": true,
+        "conflicts": [
+          "CLAUDE.md"
+        ],
+        "filesWritten": 0
+      }
+    },
+    {
+      "probe": "p18_audit_digest",
+      "goal": "la huella es estable y dice qué commit cubre",
+      "resolved": false,
+      "observed": {
+        "sameRepoSameDigest": false,
+        "digestCoversFindings": false,
+        "findingsInPayload": "only findingsCount",
+        "recordsCommitUnderTest": false
+      }
+    },
+    {
+      "probe": "p19_learn_promote_no_human",
+      "goal": "no registra aprobación humana si nadie aprobó",
+      "resolved": false,
+      "observed": {
+        "exitNonInteractive": 0,
+        "note": "Promovido:** aprobación humana explícita"
+      }
+    },
+    {
+      "probe": "p20_memory_search_positional",
+      "goal": "memory search <texto> busca o avisa",
+      "resolved": false,
+      "observed": {
+        "naturalForm": {
+          "exit": 0,
+          "out": "(vacío, sin aviso)"
+        },
+        "flagForm": ".kronforge/memory/2026-12-28-nota.md\t--- title: nota date: 2026-12-28 tags: []"
+      }
+    },
+    {
+      "probe": "p21_context_routing_ignores_capabilities",
+      "goal": "el enrutador ve packs, skills y docs",
+      "resolved": false,
+      "observed": {
+        "considered": [
+          "AGENTS.md"
+        ],
+        "seesPacks": false,
+        "seesSkills": false,
+        "seesDeployDoc": false
+      }
+    }
+  ]
+}

@@ -6,6 +6,22 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 
 ## Sin publicar
 
+- **Auditoría de la versión 3.5.0** con [conclusiones](audits/KRONFORGE_AUDIT_2026-12.md) y [ficha de cada activo](audits/KRONFORGE_AUDIT_2026-12_ASSETS.md). Falta medir el efecto en agentes.
+- **Evaluaciones reproducibles** en [`evals/`](../evals/README.md): contenido que llega al cliente, 21 fallas conocidas, búsqueda de activos, ecosistema y comparación de agentes con y sin KronForge. No forman parte del paquete npm.
+- **YAML válido en los skills.** `systematic-debugging` 1.0.1 recupera su descripción, que Claude Code perdía cuando el archivo tenía finales de línea CRLF, habituales en Windows. `kronforge validate` rechaza el front matter que un lector YAML estricto no acepta o recorta (`INVALID_SKILL_YAML`), `npm run validate` lo comprueba en todos los documentos y `kronforge skill new` agrega comillas cuando hacen falta. **Puede hacer fallar un CI** que use `validate` sin versión fija si el repositorio tiene un skill así.
+- **Los skills se instalan donde los clientes los buscan:** `.agents/skills/<nombre>/` y `.claude/skills/<nombre>/`, con sus recursos. Con `init --adapters` y una lista sin `claude`, la segunda carpeta solo se usa si el repositorio ya tiene `CLAUDE.md` o `.claude/`.
+- `kronforge update` mueve los skills de una instalación anterior y retira los que quedaron en `.kronforge/packs/`. Si el equipo cambió uno, lo conserva y lo avisa. `doctor` señala las instalaciones sin mover (`LEGACY_SKILL_PATH`).
+- Un skill propio con el mismo nombre se respeta y ya no bloquea la instalación.
+- Los enlaces de los archivos instalados que apuntaban a otras partes de KronForge van ahora a la misma versión en GitHub.
+- **`AGENTS.md` llega a Claude Code en todos los perfiles.** `init` e `install` generan un `CLAUDE.md` que lo importa con `@AGENTS.md`; con `--adapters` y una lista sin `claude`, no. `GEMINI.md` también lo importa.
+- `AGENTS.md` trae un índice corto, «Cuándo usar lo instalado», con una línea por guía. Las reglas de Cursor ya no mandan leer todos los packs.
+- `.codex/AGENTS.md` se retira al actualizar, porque Codex lee el `AGENTS.md` de la raíz.
+- Un `CLAUDE.md` del equipo, o el archivo de otro cliente, ya no bloquea la instalación ni se reemplaza, tampoco con `--force`. La CLI avisa si le falta importar `AGENTS.md`.
+- `kronforge install` sin `init` previo también crea `AGENTS.md` y `CLAUDE.md`.
+- **Un clon en Windows ya no aparece modificado.** Git cambiaba los finales de línea, `doctor` marcaba todos los archivos y `update` quedaba bloqueado.
+- **[Roadmap](ROADMAP.md) reescrito** con metas medibles y [ADR-0013](adr/ADR-0013-measured-effect-as-delivery.md) en estado `proposed`. El [plan de los Ciclos 0–7](STRATEGIC_EVOLUTION_ROADMAP.md) pasa a histórico, con siete estados corregidos.
+- El índice de ADR deja de repetir tres decisiones.
+
 - **Extensión ECC (integrada en Ciclos 1, 3 y 4):** auto-reparación segura (`kronforge repair`), adaptador nativo para Codex (`.codex/AGENTS.md`), **Agent Config & MCP Shield** en `governance-validator.mjs` (`.claude/settings*.json`, `.mcp.json`, `hooks/hooks.json`), memoria persistente y checkpoints en Markdown (`kronforge memory init|save|search|checkpoint`) y aprendizaje continuo en cuarentena con promoción solo tras aprobación humana explícita (`kronforge learn record|list|promote --approve`, `tests/ecc-inspired-capabilities.test.mjs`).
 - **Ciclo 7 (Stabilization & Multi-OS Release Readiness):** Matriz CI multi-OS (`ubuntu-latest`, `windows-latest`, `macos-latest`) en `.github/workflows/validate.yml`, prueba de instalación limpia desde tarball `.tgz` sobre repositorio Brownfield Python (`tests/tarball-clean-install.test.mjs`) y actualización de `README.md` (7 capas y nuevos comandos CLI).
 - **Ciclo 6 (Ecosystem & Developer Experience):** Skill Builder & Pack Builder CLI (`scripts/lib/builders.mjs`: `kronforge skill new`, `kronforge pack build`, `kronforge pack verify`), contrato abierto de [Community Registry](COMMUNITY_REGISTRY.md) y visor estático client-side de reportes de madurez en el portal (`assets/js/dashboard.js`, `tests/ecosystem-builders.test.mjs`).

@@ -1,12 +1,12 @@
 ---
 name: systematic-debugging
-description: Ejecuta depuración sistemática basada en causa raíz: reproducir, aislar hipótesis, verificar con evidencia y blindar con prueba de regresión antes de cerrar. Úsala ante fallos intermitentes, bugs en producción, regresiones o errores de integración.
+description: Ejecuta depuración sistemática basada en causa raíz. Reproduce el fallo, aísla hipótesis, verifica con evidencia y lo blinda con una prueba de regresión antes de cerrar. Úsala ante fallos intermitentes, bugs en producción, regresiones o errores de integración.
 license: MIT
 allowed-tools: Read Grep Glob Edit Write Bash
 metadata:
   framework: "agents-first"
   asset-id: "software-development.systematic-debugging"
-  asset-version: "1.0.0"
+  asset-version: "1.0.1"
   domain: "software-development"
   status: "stable"
   repo-compatibility: "tool-agnostic"

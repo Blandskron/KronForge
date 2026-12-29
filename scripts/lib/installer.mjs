@@ -1,15 +1,32 @@
 import {createHash} from 'node:crypto';
-import {lstat, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readdir, readFile, rm, rmdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {renderAdapterFile, renderAgentsMarkdown} from './context-generator.mjs';
 import {detectRepository} from './detector.mjs';
-import {PROJECT_PROFILES, resolvePackFiles} from './packs.mjs';
+import {PROJECT_PROFILES, resolvePackFiles, SKILL_FOLDERS} from './packs.mjs';
 
 const LOCK_RELATIVE = '.kronforge/lock.json';
 const HISTORY_DIR_RELATIVE = '.kronforge/history';
 
 function sha256(bytes) {
     return createHash('sha256').update(bytes).digest('hex');
+}
+
+// Git en Windows suele convertir LF en CRLF: eso no es un cambio del equipo.
+export function matchesDigest(bytes, digest) {
+    return sha256(bytes) === digest || sha256(Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === digest;
+}
+
+// Borra un archivo gestionado y las carpetas que quedan vacías.
+async function removeManaged(root, resolved) {
+    await rm(resolved, {force: true});
+    for (let folder = path.dirname(resolved); folder !== root; folder = path.dirname(folder)) {
+        try {
+            await rmdir(folder);
+        } catch {
+            break;
+        }
+    }
 }
 
 function stableJson(value) {
@@ -51,8 +68,8 @@ async function readLock(root) {
     return JSON.parse(await readFile(lockPath, 'utf8'));
 }
 
-async function buildDesiredFiles(root, detection, {profileId, packIds, adapters = [], generateContext = false}) {
-    const resolved = await resolvePackFiles(packIds);
+async function buildDesiredFiles(root, detection, {profileId, packIds, adapters = [], skillFolders, generateContext = false}) {
+    const resolved = await resolvePackFiles(packIds, {skillFolders});
     const desired = new Map();
 
     for (const file of resolved.files) {
@@ -60,6 +77,7 @@ async function buildDesiredFiles(root, detection, {profileId, packIds, adapters 
             target: file.target,
             packId: file.packId,
             sourceRef: file.sourceRef,
+            skillFolder: file.skillFolder,
             bytes: file.bytes,
             sha256: sha256(file.bytes)
         });
@@ -70,7 +88,7 @@ async function buildDesiredFiles(root, detection, {profileId, packIds, adapters 
         const existingLock = await readLock(root);
         const agentsManaged = Boolean(existingLock?.files?.some((f) => f.target === 'AGENTS.md'));
         const target = existingAgents && !agentsManaged ? '.kronforge/AGENTS.suggested.md' : 'AGENTS.md';
-        const bytes = Buffer.from(renderAgentsMarkdown(detection, profileId || 'custom', packIds), 'utf8');
+        const bytes = Buffer.from(renderAgentsMarkdown(detection, profileId || 'custom', resolved), 'utf8');
         desired.set(target, {
             target,
             packId: 'context',
@@ -82,6 +100,7 @@ async function buildDesiredFiles(root, detection, {profileId, packIds, adapters 
 
     for (const adapterId of adapters) {
         const rendered = renderAdapterFile(adapterId, detection.name);
+        if (!rendered) continue;
         desired.set(rendered.target, {
             target: rendered.target,
             packId: `adapter:${adapterId}`,
@@ -122,16 +141,63 @@ export async function planInstall(targetDir, options = {}) {
         adapters = [...new Set([...(existingLock?.adapters || []), ...adapters])];
     }
 
+    // Claude Code solo recibe AGENTS.md si un CLAUDE.md lo importa. También para instalaciones anteriores.
+    if (packIds.length && !options.adapters && !existingLock?.skillFolders) adapters = [...new Set([...adapters, 'claude'])];
+
+    // Sin una lista explícita de clientes se instala para todos. Si la hay, .claude/skills solo se usa con Claude Code.
+    let skillFolders = existingLock?.skillFolders || SKILL_FOLDERS;
+    if (options.init && options.adapters) {
+        const usesClaude = adapters.includes('claude') || detection.agentFiles.includes('CLAUDE.md') || Boolean(await statSafe(path.join(root, '.claude')));
+        skillFolders = SKILL_FOLDERS.filter((folder) => usesClaude || !folder.startsWith('.claude/'));
+    } else if (adapters.includes('claude')) {
+        skillFolders = SKILL_FOLDERS;
+    }
+
     const desired = await buildDesiredFiles(root, detection, {
         profileId,
         packIds,
         adapters,
-        generateContext: Boolean(options.init || existingLock?.files?.some((f) => f.packId === 'context'))
+        skillFolders,
+        generateContext: Boolean(packIds.length || existingLock?.files?.some((f) => f.packId === 'context'))
     });
 
     const managedMap = new Map((existingLock?.files || []).map((f) => [f.target, f]));
     const operations = [];
     const conflicts = [];
+    const preserved = [];
+
+    // Un skill del equipo con el mismo nombre se respeta entero: no se mezcla con el de KronForge ni bloquea lo demás.
+    const teamSkills = new Set();
+    for (const file of desired.files) {
+        if (!file.skillFolder || options.force || managedMap.has(file.target)) continue;
+        const {resolved} = assertSafeRelativeTarget(root, file.target);
+        const stat = await statSafe(resolved);
+        if (stat?.isFile() && !matchesDigest(await readFile(resolved), file.sha256)) teamSkills.add(file.skillFolder);
+    }
+    for (const target of teamSkills) preserved.push({target, reason: 'team-skill'});
+    desired.files = desired.files.filter((file) => !teamSkills.has(file.skillFolder));
+
+    // El CLAUDE.md del equipo, o el archivo de otro cliente, no se toca ni con --force.
+    const teamFiles = new Set();
+    for (const file of desired.files) {
+        if (!file.packId.startsWith('adapter:') || managedMap.has(file.target)) continue;
+        const {resolved} = assertSafeRelativeTarget(root, file.target);
+        const stat = await statSafe(resolved);
+        if (!stat) continue;
+        const current = stat.isFile() ? await readFile(resolved) : null;
+        if (current && matchesDigest(current, file.sha256)) continue;
+        teamFiles.add(file.target);
+        const imports = ['adapter:claude', 'adapter:gemini'].includes(file.packId);
+        const missingImport = Boolean(imports && current && !/(?:^|\s)@(?:\.\/)?AGENTS\.md(?=\s|$)/.test(current.toString('utf8')));
+        preserved.push({target: file.target, reason: 'team-file', missingImport});
+    }
+    desired.files = desired.files.filter((file) => !teamFiles.has(file.target));
+
+    // Mientras el AGENTS.md del equipo no mencione lo instalado, los agentes no sabrán que existe.
+    if (desired.files.some((file) => file.target === '.kronforge/AGENTS.suggested.md')) {
+        const own = await readFile(path.join(root, 'AGENTS.md'), 'utf8');
+        if (!own.includes('.kronforge/packs/')) preserved.push({target: 'AGENTS.md', reason: 'index-not-linked'});
+    }
 
     for (const file of desired.files) {
         const {normalized, resolved} = assertSafeRelativeTarget(root, file.target);
@@ -146,9 +212,9 @@ export async function planInstall(targetDir, options = {}) {
         }
         const currentBytes = await readFile(resolved);
         const currentSha = sha256(currentBytes);
-        if (currentSha === file.sha256) {
+        if (matchesDigest(currentBytes, file.sha256)) {
             operations.push({action: 'unchanged', target: normalized, packId: file.packId, sha256: file.sha256});
-        } else if (priorManaged && priorManaged.sha256 === currentSha) {
+        } else if (priorManaged && matchesDigest(currentBytes, priorManaged.sha256)) {
             operations.push({action: 'update', target: normalized, packId: file.packId, before: currentSha, sha256: file.sha256});
         } else if (options.force) {
             operations.push({action: 'overwrite', target: normalized, packId: file.packId, before: currentSha, sha256: file.sha256});
@@ -156,6 +222,21 @@ export async function planInstall(targetDir, options = {}) {
             const reason = priorManaged ? 'modified-locally' : 'unmanaged-existing-file';
             conflicts.push({target: normalized, reason, currentSha, desiredSha: file.sha256});
             operations.push({action: 'conflict', target: normalized, packId: file.packId, reason});
+        }
+    }
+
+    // Lo que un pack instaló antes y ya no entrega en esa ruta se retira, salvo que el equipo lo haya cambiado.
+    const desiredTargets = new Set(desired.files.map((file) => file.target));
+    const active = new Set([...packIds, ...adapters.map((id) => `adapter:${id}`)]);
+    for (const file of managedMap.values()) {
+        if (desiredTargets.has(file.target) || !active.has(file.packId)) continue;
+        const {normalized, resolved} = assertSafeRelativeTarget(root, file.target);
+        const stat = await statSafe(resolved);
+        if (!stat) continue;
+        if (stat.isFile() && matchesDigest(await readFile(resolved), file.sha256)) {
+            operations.push({action: 'remove', target: normalized, packId: file.packId});
+        } else {
+            preserved.push({target: normalized, reason: 'modified-locally'});
         }
     }
 
@@ -167,11 +248,14 @@ export async function planInstall(targetDir, options = {}) {
         frameworkVersion: desired.frameworkVersion,
         packs: desired.packs,
         adapters,
+        skillFolders,
         operations,
         conflicts,
+        preserved,
         summary: {
             create: operations.filter((op) => op.action === 'create').length,
             update: operations.filter((op) => op.action === 'update' || op.action === 'overwrite').length,
+            remove: operations.filter((op) => op.action === 'remove').length,
             unchanged: operations.filter((op) => op.action === 'unchanged').length,
             conflict: conflicts.length
         }
@@ -220,15 +304,19 @@ export async function applyInstall(targetDir, options = {}) {
     const filesByTarget = new Map(desiredFiles.map((f) => [f.target, f]));
     const writes = plan.operations.filter((op) => ['create', 'update', 'overwrite'].includes(op.action));
 
-    const snapshotId = writes.length
-        ? await saveSnapshot(root, existingLock, writes.map((op) => op.target))
-        : null;
+    const removals = plan.operations.filter((op) => op.action === 'remove');
+
+    const touched = [...writes, ...removals].map((op) => op.target);
+    const snapshotId = touched.length ? await saveSnapshot(root, existingLock, touched) : null;
 
     for (const op of writes) {
         const file = filesByTarget.get(op.target);
         const {resolved} = assertSafeRelativeTarget(root, op.target);
         await mkdir(path.dirname(resolved), {recursive: true});
         await writeFile(resolved, file.bytes);
+    }
+    for (const op of removals) {
+        await removeManaged(root, assertSafeRelativeTarget(root, op.target).resolved);
     }
 
     const nextLock = {
@@ -237,6 +325,7 @@ export async function applyInstall(targetDir, options = {}) {
         profile: plan.profile,
         packs: plan.packs,
         adapters: plan.adapters,
+        skillFolders: plan.skillFolders,
         files: desiredFiles.map(({target, packId, sourceRef, sha256: digest}) => ({
             target,
             packId,
@@ -273,8 +362,9 @@ export async function planUninstall(targetDir, packIds, options = {}) {
         if (stat.isSymbolicLink()) {
             throw new Error(`Enlace simbólico no permitido en destino: ${normalized}`);
         }
-        const currentSha = sha256(await readFile(resolved));
-        if (currentSha === file.sha256 || options.force) {
+        const currentBytes = await readFile(resolved);
+        const currentSha = sha256(currentBytes);
+        if (matchesDigest(currentBytes, file.sha256) || options.force) {
             operations.push({action: 'remove', target: normalized, packId: file.packId, sha256: currentSha});
         } else {
             preserved.push({target: normalized, packId: file.packId, reason: 'modified-locally'});
@@ -305,8 +395,7 @@ export async function applyUninstall(targetDir, packIds, options = {}) {
     const snapshotId = await saveSnapshot(root, existingLock, removals.map((op) => op.target));
 
     for (const op of removals) {
-        const {resolved} = assertSafeRelativeTarget(root, op.target);
-        await rm(resolved, {force: true});
+        await removeManaged(root, assertSafeRelativeTarget(root, op.target).resolved);
     }
 
     const removedTargets = new Set(plan.operations.filter((op) => op.action !== 'preserve').map((op) => op.target));
@@ -348,8 +437,8 @@ export async function rollbackInstall(targetDir, options = {}) {
         if (!previousTargets.has(file.target)) {
             const {resolved} = assertSafeRelativeTarget(root, file.target);
             const stat = await statSafe(resolved);
-            if (stat?.isFile() && sha256(await readFile(resolved)) === file.sha256) {
-                await rm(resolved, {force: true});
+            if (stat?.isFile() && matchesDigest(await readFile(resolved), file.sha256)) {
+                await removeManaged(root, resolved);
             }
         }
     }
@@ -402,14 +491,17 @@ export async function runDoctor(targetDir) {
                 checkedFiles.push({target: normalized, status: 'symlink'});
                 continue;
             }
-            const currentSha = sha256(await readFile(resolved));
-            if (currentSha !== file.sha256) {
+            if (!matchesDigest(await readFile(resolved), file.sha256)) {
                 issues.push({severity: 'warn', code: 'LOCAL_DRIFT', target: normalized, message: `Archivo gestionado modificado localmente: ${normalized}`});
                 checkedFiles.push({target: normalized, status: 'drifted'});
             } else {
                 checkedFiles.push({target: normalized, status: 'ok'});
             }
         }
+    }
+
+    if (lock?.files?.some((file) => /^\.kronforge\/packs\/.*\.SKILL\.md$/.test(file.target))) {
+        issues.push({severity: 'warn', code: 'LEGACY_SKILL_PATH', message: 'Hay skills en una carpeta que los clientes no revisan. Ejecuta `npx kronforge update` para moverlos.'});
     }
 
     if (!detection.agentFiles.includes('AGENTS.md')) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import {frontMatterProblems, yamlScalar} from '../scripts/lib/front-matter.mjs';
 import {parseFrontMatter} from '../scripts/lib/repository.mjs';
 
 function build(lines) {
@@ -87,4 +88,79 @@ test('una clave sin valor ni bloque queda vacía', () => {
     const {data} = parseFrontMatter(build(['name: ejemplo', 'compatibility:', 'status: draft']));
     assert.equal(data.compatibility, '');
     assert.equal(data.status, 'draft');
+});
+
+test('frontMatterProblems señala la línea que un lector YAML estricto rechaza o recorta', () => {
+    const cases = [
+        [['name: x', 'description: Basada en causa raíz: reproducir y aislar.'], 3, /description contiene «: »/],
+        [['name: x', 'description: Primera línea', '  y una nota: con dos puntos'], 4, /contiene «: »/],
+        [['name: x', 'description: Cierra el issue #12 pendiente.'], 3, /se corta en « #»/],
+        [['name: x', 'description: # pendiente'], 3, /queda vacío/],
+        [['name: x', 'description: "Dice "hola" y sigue"'], 3, /después de cerrar las comillas/],
+        [['name: x', 'description: "sin cerrar', 'license: MIT'], 3, /no se cierran/],
+        [['name: x', 'description: "Lee C:\\Users\\demo"'], 3, /barra invertida/],
+        [['name: x', 'description: `kronforge` valida.'], 3, /al inicio de un valor/],
+        [['name: x', 'description: *Importante* leer.'], 3, /al inicio de un valor/],
+        [['name: x', 'tags: [uno, dos', 'license: MIT'], 3, /no se cierra/],
+        [['name: x', 'tags: [uno, @dos]'], 3, /reservado/],
+        [['name: x', '\tdescription: con tabulación'], 3, /tabulación/],
+        [['name: x', 'metadata:', '    a: uno', '  b: dos'], 5, /sangría/],
+        [['name: x', 'tags:', '    - uno', '  - dos'], 5, /ninguna lista/],
+        [['name: x', '- description: suelta'], 3, /ninguna lista/],
+        [['name: x', 'una línea suelta'], 3, /falta «: »/],
+        [['name: x', 'name: y'], 3, /repetida/]
+    ];
+    for (const [lines, line, message] of cases) {
+        const [first] = frontMatterProblems(build(lines));
+        assert.ok(first, `debía avisar: ${lines.join(' ⏎ ')}`);
+        assert.equal(first.line, line, lines.join(' ⏎ '));
+        assert.match(first.message, message);
+    }
+});
+
+test('frontMatterProblems no avisa de front matter válido', () => {
+    const valid = build([
+        '# comentario',
+        'name: ejemplo',
+        'description: "Depura: reproduce, aísla y cierra el issue #12."',
+        "license: 'MIT: ver LICENSE'",
+        'homepage: https://example.org/a:b#c',
+        'allowed-tools: Read Grep Bash(git:*)',
+        'ruta: "C:\\\\Users\\\\demo"',
+        'nota: it\'s una "nota" con [corchetes], @arroba y 100% de texto',
+        'tags: [uno, "dos: tres", tres] # comentario',
+        'en-varias-lineas: [',
+        '  uno,',
+        '  dos',
+        ']',
+        'inputs:',
+        '- "sin sangría: válido"',
+        '- texto # comentario',
+        'specRefs:',
+        '  - spec: mcp',
+        '    url: https://example.org/mcp',
+        '  - spec: skills',
+        '    url: https://example.org/skills',
+        'resumen: >-',
+        '  Bloque: con dos puntos, #almohadilla y',
+        '    sangría libre',
+        'partido: una frase',
+        '  que continúa debajo',
+        'debajo:',
+        '  un valor en la línea siguiente',
+        'vacia:'
+    ]);
+    assert.deepEqual(frontMatterProblems(valid), []);
+    assert.deepEqual(frontMatterProblems(`\uFEFF${valid.replaceAll('\n', '\r\n')}`), []);
+    assert.deepEqual(frontMatterProblems('# Solo cuerpo: sin front matter\n'), []);
+});
+
+test('yamlScalar entrecomilla solo lo que YAML leería distinto', () => {
+    for (const text of ['Texto normal, con comas.', 'Read Grep Bash(git:*)', 'https://example.org/a', 'causa-raíz']) {
+        assert.equal(yamlScalar(text), text);
+    }
+    for (const text of ['Causa raíz: reproducir', 'issue #12', '`código` primero', 'true', '1.0', ' con espacio', 'dos\nlíneas', '']) {
+        assert.equal(yamlScalar(text), JSON.stringify(text));
+        assert.deepEqual(frontMatterProblems(build([`description: ${yamlScalar(text)}`])), []);
+    }
 });

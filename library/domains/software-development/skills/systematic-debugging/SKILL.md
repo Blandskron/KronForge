@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-description: Ejecuta depuración sistemática basada en causa raíz: reproducir, aislar hipótesis, verificar con evidencia y blindar con prueba de regresión antes de cerrar. Úsala ante fallos intermitentes, bugs en producción, regresiones o errores de integración.
+description: Ejecuta depuración sistemática basada en causa raíz. Reproduce el fallo, aísla hipótesis, verifica con evidencia y lo blinda con una prueba de regresión antes de cerrar. Úsala ante fallos intermitentes, bugs en producción, regresiones o errores de integración.
 license: MIT
 allowed-tools: Read Grep Glob Edit Write Bash
 metadata:
@@ -15,14 +15,14 @@ summary: Reproducir fallos, validar hipótesis con evidencia y corregir la causa
 type: skill
 domain: software-development
 status: stable
-version: 1.0.0
+version: 1.0.1
 difficulty: intermediate
 projects: [any]
 compatibility: tool-agnostic
 models: [any]
 tags: [debugging, root-cause, troubleshooting, regression]
 related: [quality-engineering.test-driven-development, quality-engineering.regression-qa]
-lastModified: 2026-11-27
+lastModified: 2026-12-28
 inputs:
   - "Síntoma observado, traza de error o caso que falla"
   - "Acceso de lectura al código y entorno de ejecución"

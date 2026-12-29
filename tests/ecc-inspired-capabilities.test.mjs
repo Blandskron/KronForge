@@ -29,11 +29,9 @@ async function withTempDir(callback) {
     }
 }
 
-test('repairInstall restaura archivos gestionados ausentes y genera adaptador Codex', async () => {
+test('repairInstall restaura archivos gestionados ausentes', async () => {
     await withTempDir(async (dir) => {
         await applyInstall(dir, {init: true, profile: 'startup', adapters: ['codex']});
-        const codexAdapter = await readFile(path.join(dir, '.codex', 'AGENTS.md'), 'utf8');
-        assert.ok(codexAdapter.includes('AGENTS.md'));
 
         const target = path.join(dir, '.kronforge', 'packs', 'testing', 'pre-merge.checklist.md');
         await rm(target);

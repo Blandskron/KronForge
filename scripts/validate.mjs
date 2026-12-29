@@ -14,6 +14,7 @@ import {
     toPosix,
     walk
 } from './lib/repository.mjs';
+import {frontMatterProblems} from './lib/front-matter.mjs';
 import {validateJsonSchema} from './lib/json-schema.mjs';
 import {
     PROTOCOL_FAIL_DAYS,
@@ -343,6 +344,15 @@ await check('Contrato de protocolos, madurez y neutralidad', async () => {
     // El grafo debe ser acíclico para que la suite sea componible.
     for (const cycle of dependencyCycles(byCode)) {
         fail(`Ciclo en el grafo de protocolos: ${cycle.join(' -> ')}`);
+    }
+});
+
+await check('YAML de los front matter', async () => {
+    const files = await walk(ROOT, (file) => file.toLowerCase().endsWith('.md'));
+    for (const file of files) {
+        for (const problem of frontMatterProblems(await readText(file))) {
+            fail(`${toPosix(path.relative(ROOT, file))}:${problem.line}: ${problem.message}`);
+        }
     }
 });
 

@@ -1,0 +1,104 @@
+{
+  "schema": "kronforge-client-context/1",
+  "client": "2.1.220 (Claude Code)",
+  "rows": [
+    {
+      "layout": "sin KronForge",
+      "textBytes": 14032,
+      "agentsMd": null,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 0
+    },
+    {
+      "layout": "init startup",
+      "textBytes": 14060,
+      "agentsMd": false,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 28
+    },
+    {
+      "layout": "init opensource",
+      "textBytes": 14072,
+      "agentsMd": false,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 40
+    },
+    {
+      "layout": "init enterprise",
+      "textBytes": 14737,
+      "agentsMd": false,
+      "claudeAdapter": true,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 705
+    },
+    {
+      "layout": "solo AGENTS.md",
+      "textBytes": 14045,
+      "agentsMd": false,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 13
+    },
+    {
+      "layout": "CLAUDE.md importa AGENTS.md",
+      "textBytes": 14460,
+      "agentsMd": true,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 428
+    },
+    {
+      "layout": "skills en .agents/skills",
+      "textBytes": 14044,
+      "agentsMd": null,
+      "claudeAdapter": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 12
+    },
+    {
+      "layout": "skills en .claude/skills",
+      "textBytes": 16279,
+      "agentsMd": null,
+      "claudeAdapter": false,
+      "skillsWithDescription": [
+        "documentation-audit",
+        "github-pages-release",
+        "prompt-update",
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 2247
+    },
+    {
+      "layout": "skills en .claude/skills, con CRLF",
+      "textBytes": 16050,
+      "agentsMd": null,
+      "claudeAdapter": false,
+      "skillsWithDescription": [
+        "documentation-audit",
+        "github-pages-release",
+        "prompt-update",
+        "safe-refactoring",
+        "structured-code-review",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [
+        "systematic-debugging"
+      ],
+      "addedBytes": 2018
+    }
+  ]
+}

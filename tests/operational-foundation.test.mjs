@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +12,7 @@ import {
     rollbackInstall,
     runDoctor
 } from '../scripts/api.mjs';
+import {frontMatterProblems} from '../scripts/lib/front-matter.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'scripts', 'cli.mjs');
@@ -71,6 +72,7 @@ test('init soporta dry-run, idempotencia, preserva AGENTS.md en brownfield y gen
         assert.equal(await readFile(path.join(dir, 'AGENTS.md'), 'utf8'), '# Reglas propias existentes\n');
         const suggested = await readFile(path.join(dir, '.kronforge', 'AGENTS.suggested.md'), 'utf8');
         assert.ok(suggested.includes('npm test'));
+        assert.ok(first.plan.preserved.some((item) => item.reason === 'index-not-linked'));
         const claudeAdapter = await readFile(path.join(dir, 'CLAUDE.md'), 'utf8');
         assert.ok(claudeAdapter.includes('AGENTS.md'));
 
@@ -79,6 +81,10 @@ test('init soporta dry-run, idempotencia, preserva AGENTS.md en brownfield y gen
         assert.equal(second.plan.summary.create, 0);
         assert.equal(second.plan.summary.update, 0);
         assert.equal(second.plan.summary.conflict, 0);
+
+        await writeFile(path.join(dir, 'AGENTS.md'), `# Reglas propias\n${suggested}`);
+        const linked = await applyInstall(dir, {update: true});
+        assert.equal(linked.plan.preserved.length, 0, 'el aviso cesa cuando AGENTS.md ya trae el índice');
     });
 });
 
@@ -111,6 +117,165 @@ test('install selectivo, detección de deriva/conflictos, uninstall seguro, roll
         const rollbackRes = await rollbackInstall(dir);
         assert.equal(rollbackRes.rolledBack, true);
         assert.ok(rollbackRes.lock.packs.some((p) => p.id === 'security'));
+    });
+});
+
+const exists = (file) => access(file).then(() => true, () => false);
+const listFiles = async (dir) => (await readdir(dir, {recursive: true, withFileTypes: true}))
+    .filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
+const skillFile = (dir, folder, name = 'systematic-debugging') => path.join(dir, folder, name, 'SKILL.md');
+const LEGACY = '.kronforge/packs/testing/systematic-debugging.SKILL.md';
+
+// Deja el repositorio como lo dejaba la 3.5.0: el skill dentro del pack y sin carpetas nativas.
+async function asLegacyInstall(dir) {
+    await applyInstall(dir, {init: true, profile: 'startup'});
+    const lockFile = path.join(dir, '.kronforge/lock.json');
+    const lock = JSON.parse(await readFile(lockFile, 'utf8'));
+    const skill = lock.files.find((file) => file.target === '.agents/skills/systematic-debugging/SKILL.md');
+    await writeFile(path.join(dir, LEGACY), await readFile(path.join(dir, skill.target)));
+    lock.files = [...lock.files.filter((file) => !file.target.includes('/skills/')), {...skill, target: LEGACY}];
+    delete lock.skillFolders;
+    await writeFile(lockFile, JSON.stringify(lock));
+    await rm(path.join(dir, '.agents'), {recursive: true});
+    await rm(path.join(dir, '.claude'), {recursive: true});
+}
+
+test('los skills quedan en las carpetas que revisan los clientes, y .claude solo si se usa Claude Code', async () => {
+    await withTempRepo(async (dir) => {
+        await applyInstall(dir, {init: true, profile: 'startup'});
+        const text = await readFile(skillFile(dir, '.agents/skills'), 'utf8');
+        assert.equal(await readFile(skillFile(dir, '.claude/skills'), 'utf8'), text);
+        assert.deepEqual(frontMatterProblems(text), []);
+        assert.doesNotMatch(text, /## Procedencia/);
+
+        await applyUninstall(dir, ['testing']);
+        assert.equal(await exists(path.join(dir, '.agents')), false, 'no deben quedar carpetas vacías');
+    });
+    await withTempRepo(async (dir) => {
+        await applyInstall(dir, {init: true, profile: 'startup', adapters: ['copilot']});
+        await applyInstall(dir, {update: true});
+        assert.equal(await exists(skillFile(dir, '.agents/skills')), true);
+        assert.equal(await exists(path.join(dir, '.claude')), false, 'update recuerda la elección');
+    });
+});
+
+test('ningún archivo instalado enlaza a algo que no se instaló', async () => {
+    await withTempRepo(async (dir) => {
+        await applyInstall(dir, {init: true, profile: 'enterprise'});
+        const broken = [];
+        for (const file of (await listFiles(dir)).filter((name) => /\.mdc?$/.test(name) && !name.includes('AGENTS'))) {
+            const prose = (await readFile(file, 'utf8')).replace(/^```[\s\S]*?^```/gm, '');
+            for (const [, target] of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
+                if (/^(?:[a-z]+:|#)/i.test(target)) continue;
+                if (!await exists(path.resolve(path.dirname(file), target.split('#')[0]))) broken.push(`${path.relative(dir, file)} → ${target}`);
+            }
+        }
+        assert.deepEqual(broken, []);
+    });
+});
+
+test('update mueve los skills de una instalación anterior y rollback los devuelve', async () => {
+    await withTempRepo(async (dir) => {
+        await asLegacyInstall(dir);
+        assert.ok((await runDoctor(dir)).issues.some((issue) => issue.code === 'LEGACY_SKILL_PATH'));
+
+        const updated = await applyInstall(dir, {update: true});
+        assert.equal(updated.applied, true);
+        assert.equal(await exists(path.join(dir, LEGACY)), false);
+        assert.equal(await exists(skillFile(dir, '.claude/skills')), true);
+
+        await rollbackInstall(dir);
+        assert.equal(await exists(path.join(dir, LEGACY)), true);
+        assert.equal(await exists(path.join(dir, '.claude')), false);
+    });
+});
+
+test('update conserva el skill anterior si el equipo lo cambió', async () => {
+    await withTempRepo(async (dir) => {
+        await asLegacyInstall(dir);
+        await writeFile(path.join(dir, LEGACY), 'Versión del equipo\n');
+
+        const updated = await applyInstall(dir, {update: true});
+        assert.equal(updated.applied, true);
+        assert.deepEqual(updated.plan.preserved, [{target: LEGACY, reason: 'modified-locally'}]);
+        assert.equal(await readFile(path.join(dir, LEGACY), 'utf8'), 'Versión del equipo\n');
+    });
+});
+
+test('un skill propio con el mismo nombre se respeta y no bloquea la instalación', async () => {
+    await withTempRepo(async (dir) => {
+        const own = skillFile(dir, '.claude/skills');
+        await mkdir(path.dirname(own), {recursive: true});
+        await writeFile(own, 'Skill del equipo\n');
+
+        const result = await applyInstall(dir, {init: true, profile: 'startup'});
+        assert.equal(result.applied, true);
+        assert.deepEqual(result.plan.preserved, [{target: '.claude/skills/systematic-debugging', reason: 'team-skill'}]);
+        assert.equal(await exists(skillFile(dir, '.agents/skills')), true);
+
+        await applyUninstall(dir, ['testing']);
+        assert.equal(await readFile(own, 'utf8'), 'Skill del equipo\n');
+    });
+});
+
+test('un clon con finales de línea de Windows no aparece modificado', async () => {
+    await withTempRepo(async (dir) => {
+        const {lock} = await applyInstall(dir, {init: true, profile: 'startup'});
+        for (const {target} of lock.files) {
+            const file = path.join(dir, target);
+            await writeFile(file, (await readFile(file, 'utf8')).replace(/\n/g, '\r\n'));
+        }
+        assert.ok((await runDoctor(dir)).checkedFiles.every((file) => file.status === 'ok'));
+        assert.equal((await applyInstall(dir, {update: true})).plan.summary.unchanged, lock.files.length);
+    });
+});
+
+test('CLAUDE.md importa AGENTS.md y su índice nombra cada guía instalada, en todos los perfiles y con install', async () => {
+    for (const options of [{init: true, profile: 'startup'}, {init: true, profile: 'opensource'}, {init: true, profile: 'enterprise'}, {packs: ['security']}]) {
+        await withTempRepo(async (dir) => {
+            await applyInstall(dir, options);
+            assert.equal(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+
+            const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
+            const packs = path.join(dir, '.kronforge/packs');
+            const installed = (await listFiles(packs)).map((file) => path.relative(packs, file).replace(/\\/g, '/')).sort();
+            const indexed = [...agents.matchAll(/^- \S.+: `([\w-]+\/[^`]+\.md)`$/gm)].map(([, file]) => file).sort();
+            assert.deepEqual(indexed, installed);
+            assert.doesNotMatch(agents, /undefined/);
+        });
+    }
+});
+
+test('el CLAUDE.md del equipo no se toca ni con --force, y se avisa si no importa AGENTS.md', async () => {
+    for (const [text, missingImport] of [['# Reglas del equipo\n', true], ['Lee @AGENTS.md primero\n', false]]) {
+        await withTempRepo(async (dir) => {
+            await writeFile(path.join(dir, 'CLAUDE.md'), text);
+            for (const extra of [{init: true, profile: 'startup'}, {init: true, profile: 'startup', force: true}, {update: true}]) {
+                const result = await applyInstall(dir, extra);
+                assert.equal(result.applied, true);
+                assert.deepEqual(result.plan.preserved, [{target: 'CLAUDE.md', reason: 'team-file', missingImport}]);
+                assert.equal(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8'), text);
+            }
+        });
+    }
+});
+
+test('update retira .codex/AGENTS.md y agrega CLAUDE.md a una instalación anterior', async () => {
+    await withTempRepo(async (dir) => {
+        await asLegacyInstall(dir);
+        const lockFile = path.join(dir, '.kronforge/lock.json');
+        const lock = JSON.parse(await readFile(lockFile, 'utf8'));
+        const claude = lock.files.find((file) => file.target === 'CLAUDE.md');
+        await mkdir(path.join(dir, '.codex'));
+        await writeFile(path.join(dir, '.codex/AGENTS.md'), await readFile(path.join(dir, 'CLAUDE.md')));
+        await rm(path.join(dir, 'CLAUDE.md'));
+        lock.adapters = ['codex'];
+        lock.files = [...lock.files.filter((file) => file !== claude), {...claude, target: '.codex/AGENTS.md', packId: 'adapter:codex'}];
+        await writeFile(lockFile, JSON.stringify(lock));
+
+        await applyInstall(dir, {update: true});
+        assert.equal(await exists(path.join(dir, '.codex')), false);
+        assert.equal(await exists(path.join(dir, 'CLAUDE.md')), true);
     });
 });
 

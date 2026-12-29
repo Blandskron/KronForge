@@ -104,7 +104,13 @@ function printPlanSummary(result) {
     const {plan} = result;
     const mode = result.dryRun ? 'DRY-RUN (sin escritura)' : result.applied ? 'APLICADO' : 'BLOQUEADO';
     console.log(`KronForge ${plan.operation} [${mode}] · perfil: ${plan.profile || 'custom'}`);
-    console.log(`  crear: ${plan.summary.create} · actualizar: ${plan.summary.update} · sin cambios: ${plan.summary.unchanged} · conflictos: ${plan.summary.conflict}`);
+    console.log(`  crear: ${plan.summary.create} · actualizar: ${plan.summary.update} · retirar: ${plan.summary.remove} · sin cambios: ${plan.summary.unchanged} · conflictos: ${plan.summary.conflict}`);
+    for (const kept of plan.preserved) {
+        if (kept.reason === 'team-skill') console.log(`  · Se conserva el skill del equipo: ${kept.target}`);
+        else if (kept.reason === 'team-file') console.log(`  · Se conserva el archivo del equipo: ${kept.target}${kept.missingImport ? '. Para que cargue AGENTS.md, agrégale una línea con @AGENTS.md' : ''}`);
+        else if (kept.reason === 'index-not-linked') console.log('  · Se conserva tu AGENTS.md. Copia en él la sección «Cuándo usar lo instalado» de .kronforge/AGENTS.suggested.md para que los agentes la reciban.');
+        else console.log(`  · Se conserva por sus cambios locales y deja de actualizarse: ${kept.target}`);
+    }
     for (const conflict of plan.conflicts) {
         console.error(`  ✗ Conflicto (${conflict.reason}): ${conflict.target}`);
     }

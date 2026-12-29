@@ -1,8 +1,11 @@
-import {readFile} from 'node:fs/promises';
+import {readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const KRONFORGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// Claude Code busca en .claude/skills; Codex, Gemini CLI, Copilot y OpenCode, en .agents/skills.
+export const SKILL_FOLDERS = ['.agents/skills', '.claude/skills'];
 
 export const PROJECT_PROFILES = {
     startup: {
@@ -10,14 +13,14 @@ export const PROJECT_PROFILES = {
         title: 'Startup / Lean',
         summary: 'Adopción rápida con base agents-first y disciplina esencial de pruebas.',
         packs: ['agents-first', 'testing'],
-        defaultAdapters: []
+        defaultAdapters: ['claude']
     },
     opensource: {
         id: 'opensource',
         title: 'Open Source',
         summary: 'Gobernanza abierta, pruebas, seguridad y ciclo de releases reproducible.',
         packs: ['agents-first', 'testing', 'security', 'gitflow'],
-        defaultAdapters: ['copilot']
+        defaultAdapters: ['claude', 'copilot']
     },
     enterprise: {
         id: 'enterprise',
@@ -37,6 +40,7 @@ export const ENGINEERING_PACKS = {
             {
                 sourceType: 'prompt',
                 sourcePath: 'prompts/agents-first-documentation-review.prompt.md',
+                useCase: 'Crear o revisar la documentación del repositorio para agentes',
                 target: '.kronforge/packs/agents-first/agents-first-documentation-review.prompt.md'
             },
             {
@@ -86,26 +90,10 @@ export const ENGINEERING_PACKS = {
                 assetId: 'quality-engineering.definition-of-done-review',
                 target: '.kronforge/packs/testing/definition-of-done-review.prompt.md'
             },
-            {
-                sourceType: 'asset',
-                assetId: 'quality-engineering.test-driven-development',
-                target: '.kronforge/packs/testing/test-driven-development.SKILL.md'
-            },
-            {
-                sourceType: 'asset',
-                assetId: 'quality-engineering.structured-code-review',
-                target: '.kronforge/packs/testing/structured-code-review.SKILL.md'
-            },
-            {
-                sourceType: 'asset',
-                assetId: 'software-development.systematic-debugging',
-                target: '.kronforge/packs/testing/systematic-debugging.SKILL.md'
-            },
-            {
-                sourceType: 'asset',
-                assetId: 'software-development.safe-refactoring',
-                target: '.kronforge/packs/testing/safe-refactoring.SKILL.md'
-            }
+            {sourceType: 'skill', name: 'test-driven-development'},
+            {sourceType: 'skill', name: 'structured-code-review'},
+            {sourceType: 'skill', name: 'systematic-debugging'},
+            {sourceType: 'skill', name: 'safe-refactoring'}
         ]
     },
     security: {
@@ -273,11 +261,49 @@ export function listAvailableProfiles() {
     return Object.values(PROJECT_PROFILES);
 }
 
-export async function resolvePackFiles(packIds) {
+// Un enlace a otra parte de KronForge no existe en el repositorio de destino: se cambia por la misma versión en GitHub.
+function publishLinks(text, source, version, ownFolder = null) {
+    let fenced = false;
+    return text.split('\n').map((line) => {
+        if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
+        if (fenced) return line;
+        return line.replace(/(\]\()([^)\s]+)(\))/g, (match, open, target, close) => {
+            if (/^(?:[a-z][a-z+.-]*:|#|\/)/i.test(target)) return match;
+            const [pathname, fragment] = target.split('#', 2);
+            const absolute = path.posix.join(path.posix.dirname(source), pathname);
+            if (ownFolder && absolute.startsWith(`${ownFolder}/`)) return match;
+            return `${open}https://github.com/Blandskron/KronForge/blob/v${version}/${absolute}${fragment ? `#${fragment}` : ''}${close}`;
+        });
+    }).join('\n');
+}
+
+// Siempre LF, para que la huella no dependa de cómo Git dejó esta copia.
+async function readPublished(source, version, ownFolder) {
+    const bytes = await readFile(path.join(KRONFORGE_ROOT, source));
+    if (!source.endsWith('.md')) return bytes;
+    const text = bytes.toString('utf8').replace(/\r\n/g, '\n');
+    return Buffer.from(publishLinks(text, source, version, ownFolder), 'utf8');
+}
+
+async function readSkill(name, version) {
+    const folder = `skills/${name}`;
+    const entries = await readdir(path.join(KRONFORGE_ROOT, folder), {recursive: true, withFileTypes: true});
+    return Promise.all(entries.filter((entry) => entry.isFile()).map(async (entry) => {
+        const source = path.relative(KRONFORGE_ROOT, path.join(entry.parentPath, entry.name)).replace(/\\/g, '/');
+        let bytes = await readPublished(source, version, folder);
+        // La sección de procedencia habla de regenerar el archivo dentro de KronForge; el origen ya está en metadata.
+        if (source === `${folder}/SKILL.md`) bytes = Buffer.from(`${bytes.toString('utf8').split('\n## Procedencia\n')[0].trimEnd()}\n`, 'utf8');
+        return {source, relative: source.slice(folder.length + 1), bytes};
+    }));
+}
+
+export async function resolvePackFiles(packIds, {skillFolders = SKILL_FOLDERS} = {}) {
     const catalog = JSON.parse(await readFile(path.join(KRONFORGE_ROOT, 'library', 'catalog.json'), 'utf8'));
     const assetsById = new Map((catalog.assets || []).map((asset) => [asset.id, asset]));
     const resolvedPacks = [];
     const files = new Map();
+    const skills = [];
+    const guides = [];
 
     for (const packId of packIds) {
         const pack = ENGINEERING_PACKS[packId];
@@ -286,20 +312,32 @@ export async function resolvePackFiles(packIds) {
         }
         resolvedPacks.push({id: pack.id, title: pack.title, version: catalog.frameworkVersion});
         for (const entry of pack.entries) {
-            let absoluteSource;
+            if (entry.sourceType === 'skill') {
+                skills.push(entry.name);
+                for (const {source, relative, bytes} of await readSkill(entry.name, catalog.frameworkVersion)) {
+                    for (const folder of skillFolders) {
+                        const skillFolder = `${folder}/${entry.name}`;
+                        const target = `${skillFolder}/${relative}`;
+                        files.set(target, {target, packId: pack.id, sourceRef: source, bytes, skillFolder});
+                    }
+                }
+                continue;
+            }
             let sourceRef;
+            let useCase;
             if (entry.sourceType === 'prompt') {
-                absoluteSource = path.join(KRONFORGE_ROOT, entry.sourcePath);
                 sourceRef = entry.sourcePath;
+                useCase = entry.useCase;
             } else {
                 const asset = assetsById.get(entry.assetId);
                 if (!asset) {
                     throw new Error(`Activo no encontrado en catálogo para pack ${packId}: ${entry.assetId}`);
                 }
-                absoluteSource = path.join(KRONFORGE_ROOT, 'library', asset.path);
                 sourceRef = `library/${asset.path}`;
+                useCase = asset.useCases[0];
             }
-            const bytes = await readFile(absoluteSource);
+            guides.push({file: entry.target.replace('.kronforge/packs/', ''), useCase});
+            const bytes = await readPublished(sourceRef, catalog.frameworkVersion);
             files.set(entry.target, {
                 target: entry.target,
                 packId: pack.id,
@@ -312,6 +350,8 @@ export async function resolvePackFiles(packIds) {
     return {
         frameworkVersion: catalog.frameworkVersion,
         packs: resolvedPacks,
+        skills,
+        guides,
         files: [...files.values()].sort((a, b) => a.target.localeCompare(b.target))
     };
 }

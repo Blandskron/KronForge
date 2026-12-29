@@ -48,6 +48,21 @@ test('validateRepositoryGovernance bloquea secretos reales y ejecución remota i
     });
 });
 
+test('validateRepositoryGovernance rechaza un skill cuyo YAML pierde la descripción', async () => {
+    await withTempRepo(async (dir) => {
+        const write = async (name, description) => {
+            await mkdir(path.join(dir, 'skills', name), {recursive: true});
+            await writeFile(path.join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\nCuerpo\n`);
+        };
+        await write('roto', 'Basada en causa raíz: reproducir y aislar.');
+        await write('correcto', '"Basada en causa raíz: reproducir y aislar."');
+
+        const errors = (await validateRepositoryGovernance(dir)).errors.filter((e) => e.code === 'INVALID_SKILL_YAML');
+        assert.deepEqual(errors.map((e) => e.path), ['skills/roto/SKILL.md']);
+        assert.match(errors[0].message, /línea 3/);
+    });
+});
+
 test('el CLI kronforge validate evalúa un directorio externo y devuelve código de salida correcto', async () => {
     await withTempRepo(async (dir) => {
         await applyInstall(dir, {init: true, profile: 'startup'});
