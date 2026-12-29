@@ -26,18 +26,11 @@ import {
     missingSections,
     vendorLeak
 } from './lib/protocols.mjs';
+import {findSecrets} from './lib/secret-scanner.mjs';
 
 const errors = [];
 const warnings = [];
 const checks = [];
-const secretPatterns = [
-    /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
-    /\bghp_[A-Za-z0-9]{30,}\b/,
-    /\bgithub_pat_[A-Za-z0-9_]{40,}\b/,
-    /\bsk-[A-Za-z0-9]{32,}\b/,
-    /\bAKIA[0-9A-Z]{16}\b/
-];
-
 function fail(message) {
     errors.push(message);
 }
@@ -475,9 +468,7 @@ await check('Patrones de secretos en archivos de texto', async () => {
     for (const file of textFiles) {
         const source = await readText(file);
         const relative = toPosix(path.relative(ROOT, file));
-        for (const pattern of secretPatterns) {
-            if (pattern.test(source)) fail(`${relative}: patrón de secreto real detectado`);
-        }
+        for (const {id, line} of findSecrets(source, relative)) fail(`${relative}:${line}: posible secreto (${id})`);
     }
 });
 

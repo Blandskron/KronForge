@@ -24,6 +24,11 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 - **El detector reconoce `uv`, Poetry, Django, `unittest` y monorepos.** Cada componente con manifiesto propio aparece en `packages` con su carpeta y sus comandos. No entra en dependencias, ejemplos, entornos virtuales ni otros repositorios.
 - **Un comando detectado ya no se presenta como verificado.** `AGENTS.md` lo dice, y `kronforge detect --run test,lint` ejecuta los que pidas y anota resultado, fecha, commit y plataforma en el lock. Solo entonces figura como «ejecutado con éxito», o como fallido.
 - Con Bun se usa `bun run test`, porque `bun test` no ejecuta el script del proyecto. El script de relleno de `npm init` ya no cuenta como pruebas.
+- **`validate` busca secretos en todos los archivos de texto**, sin importar extensión, profundidad ni cantidad. Reconoce 21 formatos de clave, credenciales dentro de una URL y valores sensibles en un `.env`. Indica archivo y línea, nunca el valor.
+- Con Git, revisa lo versionado y lo que se versionaría. Un `.env` ignorado está donde debe y no se lee.
+- Si algo queda sin leer (más de 10 MB, más de 20.000 archivos o sin permisos), avisa con `SCAN_INCOMPLETE`.
+- **Los valores de ejemplo ya no son errores**: marcadores, secuencias como `1234567890` y credenciales de `localhost`. Una clave con aspecto real en una prueba sí lo es. Para marcarla como ficticia, escribe `gitleaks:allow` en su línea.
+- Un candidato de aprendizaje también se rechaza si el secreto está en la evidencia.
 - **Un clon en Windows ya no aparece modificado.** Git cambiaba los finales de línea, `doctor` marcaba todos los archivos y `update` quedaba bloqueado.
 - **[Roadmap](ROADMAP.md) reescrito** con metas medibles y [ADR-0013](adr/ADR-0013-measured-effect-as-delivery.md) en estado `proposed`. El [plan de los Ciclos 0–7](STRATEGIC_EVOLUTION_ROADMAP.md) pasa a histórico, con siete estados corregidos.
 - El índice de ADR deja de repetir tres decisiones.

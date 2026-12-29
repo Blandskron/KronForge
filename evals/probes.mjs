@@ -114,7 +114,7 @@ const probes = {
             'slack_token/a.json': `{"k":"${'xoxb-' + '123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx'}"}`,
             'gitlab_pat/a.json': `{"k":"${'glpat-' + 'aB3dE5gH7jK9mN1pQ3sT'}"}`,
             'github_oauth/a.json': `{"k":"${'gho_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zB2dF4hJ6lN8'}"}`,
-            'db_url_password/a.yml': `url: postgres://admin:Sup3rS3cret!@db.internal:5432/app`,
+            'db_url_password/a.yml': `url: ${'postgres://admin:' + 'Sup3rS3cret!@db.internal:5432/app'}`,
             'github_pat_classic/a.json': `{"k":"${'ghp_' + 'aB3dE5gH7jK9mN1pQ3sT5vX7zB2dF4hJ6lN8'}"}`
         };
         const res = {};

@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {findSecrets} from './secret-scanner.mjs';
 
 const MEMORY_DIR = '.kronforge/memory';
 const CHECKPOINTS_DIR = '.kronforge/checkpoints';
@@ -144,6 +145,8 @@ const UNSAFE_LEARNING_PATTERNS = [
     /\b(?:ghp_|github_pat_|npm_|sk-)[A-Za-z0-9_-]{20,}\b/
 ];
 
+const isUnsafeLearning = (text) => UNSAFE_LEARNING_PATTERNS.some((unsafe) => unsafe.test(text)) || findSecrets(text).length > 0;
+
 async function readLearningStore(root) {
     const file = path.join(root, LEARNING_FILE);
     try {
@@ -162,10 +165,9 @@ export async function recordLearningCandidate(targetDir = process.cwd(), options
         throw new Error('Se requieren --title y --lesson para registrar un candidato de aprendizaje.');
     }
 
-    for (const unsafe of UNSAFE_LEARNING_PATTERNS) {
-        if (unsafe.test(lesson) || unsafe.test(title)) {
-            throw new Error('Candidato rechazado por seguridad: contiene un patrón de secreto o ejecución remota insegura.');
-        }
+    // La evidencia también se guarda y se copia a la memoria al promover.
+    if ([title, lesson, evidence].some(isUnsafeLearning)) {
+        throw new Error('Candidato rechazado por seguridad: contiene un patrón de secreto o ejecución remota insegura.');
     }
 
     const store = await readLearningStore(root);
@@ -205,10 +207,8 @@ export async function promoteLearningCandidate(targetDir = process.cwd(), candid
         throw new Error(`Candidato de aprendizaje no encontrado: ${candidateId}`);
     }
 
-    for (const unsafe of UNSAFE_LEARNING_PATTERNS) {
-        if (unsafe.test(candidate.lesson) || unsafe.test(candidate.title)) {
-            throw new Error('Promoción bloqueada por control de seguridad.');
-        }
+    if ([candidate.title, candidate.lesson, candidate.evidence || ''].some(isUnsafeLearning)) {
+        throw new Error('Promoción bloqueada por control de seguridad.');
     }
 
     const saved = await saveMemoryEntry(root, {

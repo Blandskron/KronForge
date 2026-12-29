@@ -1,50 +1,15 @@
-import {lstat, readdir, readFile} from 'node:fs/promises';
+import {lstat, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {detectRepository} from './detector.mjs';
 import {frontMatterProblems} from './front-matter.mjs';
 import {isIntact} from './managed-block.mjs';
-
-const SECRET_PATTERNS = [
-    {id: 'PRIVATE_KEY', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/},
-    {id: 'GITHUB_TOKEN', regex: /\bghp_[A-Za-z0-9]{30,}\b/},
-    {id: 'GITHUB_PAT', regex: /\bgithub_pat_[A-Za-z0-9_]{40,}\b/},
-    {id: 'NPM_TOKEN', regex: /\bnpm_[A-Za-z0-9]{30,}\b/},
-    {id: 'OPENAI_STYLE_KEY', regex: /\bsk-[A-Za-z0-9]{32,}\b/},
-    {id: 'AWS_ACCESS_KEY', regex: /\bAKIA[0-9A-Z]{16}\b/}
-];
+import {findSecrets, readRepositoryText} from './secret-scanner.mjs';
 
 const UNSAFE_REMOTE_EXEC_PATTERNS = [
     /\bcurl\b[^\n|]*\|\s*(?:ba)?sh\b/i,
     /\bwget\b[^\n|]*\|\s*(?:ba)?sh\b/i,
     /\bInvoke-Expression\b[^\n]*\bInvoke-WebRequest\b/i
 ];
-
-const TEXT_EXTENSIONS = new Set(['.md', '.txt', '.json', '.yml', '.yaml', '.js', '.mjs', '.cjs', '.ts', '.py', '.go', '.rs', '.sh', '.ps1', '.env', '.toml']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'coverage', '.venv', 'venv', 'target']);
-
-async function walkFiles(root, current = root, depth = 0, limit = 400, acc = []) {
-    if (depth > 6 || acc.length >= limit) return acc;
-    let entries;
-    try {
-        entries = await readdir(current, {withFileTypes: true});
-    } catch {
-        return acc;
-    }
-    for (const entry of entries) {
-        if (acc.length >= limit) break;
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-            if (SKIP_DIRS.has(entry.name)) continue;
-            await walkFiles(root, path.join(current, entry.name), depth + 1, limit, acc);
-        } else if (entry.isFile()) {
-            const ext = path.extname(entry.name).toLowerCase();
-            if (TEXT_EXTENSIONS.has(ext) || entry.name === '.gitignore' || entry.name === 'Dockerfile') {
-                acc.push(path.join(current, entry.name));
-            }
-        }
-    }
-    return acc;
-}
 
 function parseSimpleFrontMatter(source) {
     const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
@@ -65,29 +30,21 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
     const checks = [];
 
     // 1. Secret scan
-    const files = await walkFiles(root);
+    const {source, texts, unread} = await readRepositoryText(root);
     let secretsFound = 0;
-    for (const file of files) {
-        const rel = path.relative(root, file).replace(/\\/g, '/');
-        if (rel.startsWith('.kronforge/history/')) continue;
-        let content;
-        try {
-            content = await readFile(file, 'utf8');
-        } catch {
-            continue;
-        }
-        for (const pattern of SECRET_PATTERNS) {
-            if (pattern.regex.test(content)) {
-                secretsFound += 1;
-                errors.push({
-                    code: 'SECRET_DETECTED',
-                    path: rel,
-                    message: `Posible secreto (${pattern.id}) detectado en ${rel}`
-                });
-            }
+    for (const [rel, content] of texts) {
+        for (const {id, line} of findSecrets(content, rel)) {
+            secretsFound += 1;
+            errors.push({code: 'SECRET_DETECTED', path: rel, line, message: `Posible secreto (${id}) detectado en ${rel}:${line}`});
         }
     }
-    checks.push({id: 'secrets-scan', ok: secretsFound === 0, scannedFiles: files.length});
+    if (unread.length) {
+        warnings.push({
+            code: 'SCAN_INCOMPLETE',
+            message: `Búsqueda de secretos parcial: ${unread.length} archivos sin leer por tamaño, cantidad o permisos. Entre ellos: ${unread.slice(0, 5).join(', ')}`
+        });
+    }
+    checks.push({id: 'secrets-scan', ok: secretsFound === 0, scannedFiles: texts.size, unreadFiles: unread.length, source});
 
     // 2. Governance baseline
     const hasAgents = detection.agentFiles.includes('AGENTS.md');
@@ -109,13 +66,12 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
     checks.push({id: 'governance-baseline', ok: true});
 
     // 3. Agent Skills supply-chain check
-    const skillFiles = files.filter((file) => path.basename(file) === 'SKILL.md');
+    const skillFiles = [...texts.keys()].filter((file) => path.posix.basename(file) === 'SKILL.md');
     let skillIssues = 0;
-    for (const file of skillFiles) {
-        const rel = path.relative(root, file).replace(/\\/g, '/');
-        const content = await readFile(file, 'utf8').catch(() => '');
+    for (const rel of skillFiles) {
+        const content = texts.get(rel);
         const {data, body} = parseSimpleFrontMatter(content);
-        const dirName = path.basename(path.dirname(file));
+        const dirName = path.posix.basename(path.posix.dirname(rel));
         const yaml = frontMatterProblems(content);
         if (yaml.length) {
             skillIssues += 1;
@@ -224,7 +180,8 @@ export async function validateRepositoryGovernance(targetDir = process.cwd()) {
         summary: {
             errors: errors.length,
             warnings: warnings.length,
-            scannedFiles: files.length,
+            scannedFiles: texts.size,
+            unreadFiles: unread.length,
             checkedSkills: skillFiles.length
         },
         checks,

@@ -53,6 +53,7 @@
     "scripts/lib/front-matter.mjs",
     "scripts/lib/context-discovery.mjs",
     "scripts/lib/governance-validator.mjs",
+    "scripts/lib/secret-scanner.mjs",
     "scripts/lib/assurance.mjs",
     "scripts/lib/builders.mjs",
     "scripts/lib/memory-store.mjs",
