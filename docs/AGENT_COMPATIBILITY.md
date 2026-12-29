@@ -62,6 +62,16 @@ Esto cambia el criterio del framework: apoyarse en estos formatos ya no es apost
 
 La ausencia de un adaptador no significa incompatibilidad. Evita crear archivos específicos hasta confirmar que aportan descubrimiento o comportamiento real.
 
+## Lo que se comprobó en un cliente
+
+La matriz sale de la documentación de cada producto. Solo Claude Code se comprobó mirando lo que recibe de verdad, con [`client-context`](../evals/README.md):
+
+| Cliente y versión | Fecha | Resultado con los tres perfiles de `init` |
+|---|---|---|
+| Claude Code 2.1.220 en Windows 11 | 2026-12-29 | Recibe `AGENTS.md` a través de `CLAUDE.md`, y todos los skills instalados con su descripción |
+
+En los demás clientes, la instalación sigue su documentación y no se comprobó.
+
 ## Skills distribuibles
 
 Los clientes marcados con `sí` pueden cargar las skills de este repositorio desde [`skills/`](../skills/README.md), que se publica en el formato abierto. Antes de adoptar cualquier skill —de este repositorio o de otro— aplica la [checklist OWASP Agentic Skills Top 10](../library/domains/agent-supply-chain/checklists/owasp-agentic-skills-top-10.checklist.md): cargar una skill concede autoridad sobre el procedimiento del agente.

@@ -1,0 +1,661 @@
+{
+  "summary": {
+    "schema": "kronforge-ecosystem/1",
+    "repos": 11,
+    "kronforgeInstalled": 0,
+    "correctTestCommand": 11,
+    "agentsMd": 11,
+    "agentsMdReachesClaudeCode2_1_220": 1,
+    "skills": 49,
+    "skillsByLocation": {
+      ".agents/skills": 37,
+      "skills": 12
+    },
+    "skillsWithProblems": [
+      "KronCode/django-frontend: name \"Django Frontend\" distinto de la carpeta",
+      "KronCode/kron-branding: name \"Kron Branding\" distinto de la carpeta",
+      "KronCode/kron-design-system: name \"Kron Design System\" distinto de la carpeta",
+      "KronCode/ui-ux-pro-max: name \"UI UX Pro Max\" distinto de la carpeta",
+      "KronFlow/blandskron-git-flow: YAML inválido en description"
+    ],
+    "sharedSkills": [
+      {
+        "name": "kron-branding",
+        "repos": [
+          "KronCode",
+          "KronDesignSystem"
+        ],
+        "versions": 2
+      },
+      {
+        "name": "kron-design-system",
+        "repos": [
+          "KronCode",
+          "KronDesignSystem",
+          "KronDesignSystem"
+        ],
+        "versions": 3
+      },
+      {
+        "name": "ui-ux-pro-max",
+        "repos": [
+          "KronCode",
+          "KronDesignSystem",
+          "KronDocs",
+          "KronFlow"
+        ],
+        "versions": 4
+      }
+    ]
+  },
+  "repos": [
+    {
+      "repo": "KronCode",
+      "commands": 1,
+      "test": "python manage.py test",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "FAIL",
+      "errors": [
+        "SKILL_NAME_MISMATCH",
+        "SKILL_NAME_MISMATCH",
+        "SKILL_NAME_MISMATCH",
+        "SKILL_NAME_MISMATCH"
+      ],
+      "files": 662,
+      "scanned": 643,
+      "score": 77,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "django-frontend",
+          "location": ".agents/skills",
+          "bytes": 3077,
+          "files": 1,
+          "digest": "21724435fabe",
+          "problems": [
+            "name \"Django Frontend\" distinto de la carpeta"
+          ]
+        },
+        {
+          "name": "kron-branding",
+          "location": ".agents/skills",
+          "bytes": 2822,
+          "files": 1,
+          "digest": "a08ef26c0b90",
+          "problems": [
+            "name \"Kron Branding\" distinto de la carpeta"
+          ]
+        },
+        {
+          "name": "kron-design-system",
+          "location": ".agents/skills",
+          "bytes": 3164,
+          "files": 2,
+          "digest": "2b4a05837389",
+          "problems": [
+            "name \"Kron Design System\" distinto de la carpeta"
+          ]
+        },
+        {
+          "name": "ui-ux-pro-max",
+          "location": ".agents/skills",
+          "bytes": 2707,
+          "files": 50,
+          "digest": "e52789c1c80a",
+          "problems": [
+            "name \"UI UX Pro Max\" distinto de la carpeta"
+          ]
+        }
+      ]
+    },
+    {
+      "repo": "KronDesignSystem",
+      "commands": 3,
+      "test": "npm test",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "FAIL",
+      "errors": [
+        "SKILL_NAME_MISMATCH"
+      ],
+      "files": 1133,
+      "scanned": 160,
+      "score": 91,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "accessibility-wcag",
+          "location": ".agents/skills",
+          "bytes": 353,
+          "files": 1,
+          "digest": "618688fb05dc",
+          "problems": []
+        },
+        {
+          "name": "atomic-design",
+          "location": ".agents/skills",
+          "bytes": 347,
+          "files": 1,
+          "digest": "309741a16afb",
+          "problems": []
+        },
+        {
+          "name": "design-system-governance",
+          "location": ".agents/skills",
+          "bytes": 376,
+          "files": 1,
+          "digest": "ddda7f3ce751",
+          "problems": []
+        },
+        {
+          "name": "design-tokens",
+          "location": ".agents/skills",
+          "bytes": 349,
+          "files": 1,
+          "digest": "3c01fd57e7d2",
+          "problems": []
+        },
+        {
+          "name": "frontend-integration",
+          "location": ".agents/skills",
+          "bytes": 357,
+          "files": 1,
+          "digest": "9ebe949cbd81",
+          "problems": []
+        },
+        {
+          "name": "interaction-design",
+          "location": ".agents/skills",
+          "bytes": 354,
+          "files": 1,
+          "digest": "b9e6d60f31d8",
+          "problems": []
+        },
+        {
+          "name": "kron-branding",
+          "location": ".agents/skills",
+          "bytes": 347,
+          "files": 1,
+          "digest": "662b83bd6d57",
+          "problems": []
+        },
+        {
+          "name": "kron-design-system",
+          "location": ".agents/skills",
+          "bytes": 490,
+          "files": 1,
+          "digest": "19f1530eff99",
+          "problems": []
+        },
+        {
+          "name": "motion-design",
+          "location": ".agents/skills",
+          "bytes": 346,
+          "files": 1,
+          "digest": "ea9201aa00b3",
+          "problems": []
+        },
+        {
+          "name": "responsive-design",
+          "location": ".agents/skills",
+          "bytes": 342,
+          "files": 1,
+          "digest": "170ef223da3d",
+          "problems": []
+        },
+        {
+          "name": "ui-ux-pro-max",
+          "location": ".agents/skills",
+          "bytes": 456,
+          "files": 48,
+          "digest": "a0f005ff8949",
+          "problems": []
+        },
+        {
+          "name": "visual-quality-assurance",
+          "location": ".agents/skills",
+          "bytes": 376,
+          "files": 1,
+          "digest": "755c0a1fe5c5",
+          "problems": []
+        },
+        {
+          "name": "kron-design-system",
+          "location": "skills",
+          "bytes": 3167,
+          "files": 1,
+          "digest": "99656cfc349e",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "repo": "KronDocs",
+      "commands": 0,
+      "test": "pytest | npm test",
+      "testLocations": 14,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 6709,
+      "scanned": 1355,
+      "score": 90,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "documental-access",
+          "location": ".agents/skills",
+          "bytes": 860,
+          "files": 1,
+          "digest": "3d1ad54b1c8d",
+          "problems": []
+        },
+        {
+          "name": "documental-backend",
+          "location": ".agents/skills",
+          "bytes": 682,
+          "files": 1,
+          "digest": "2e6ef24021d4",
+          "problems": []
+        },
+        {
+          "name": "documental-conversations",
+          "location": ".agents/skills",
+          "bytes": 694,
+          "files": 1,
+          "digest": "1fcf8581ddd0",
+          "problems": []
+        },
+        {
+          "name": "documental-database",
+          "location": ".agents/skills",
+          "bytes": 763,
+          "files": 1,
+          "digest": "3c8cf6a4a744",
+          "problems": []
+        },
+        {
+          "name": "documental-drive",
+          "location": ".agents/skills",
+          "bytes": 760,
+          "files": 1,
+          "digest": "b55fbb747ad9",
+          "problems": []
+        },
+        {
+          "name": "documental-export",
+          "location": ".agents/skills",
+          "bytes": 702,
+          "files": 1,
+          "digest": "ad186143514f",
+          "problems": []
+        },
+        {
+          "name": "documental-frontend",
+          "location": ".agents/skills",
+          "bytes": 952,
+          "files": 1,
+          "digest": "40d4fbd1b0d3",
+          "problems": []
+        },
+        {
+          "name": "documental-ingest",
+          "location": ".agents/skills",
+          "bytes": 1010,
+          "files": 1,
+          "digest": "fa67f18bc857",
+          "problems": []
+        },
+        {
+          "name": "documental-library",
+          "location": ".agents/skills",
+          "bytes": 1031,
+          "files": 1,
+          "digest": "704ba8204852",
+          "problems": []
+        },
+        {
+          "name": "documental-profile",
+          "location": ".agents/skills",
+          "bytes": 1075,
+          "files": 1,
+          "digest": "935b6288f207",
+          "problems": []
+        },
+        {
+          "name": "documental-project",
+          "location": ".agents/skills",
+          "bytes": 847,
+          "files": 1,
+          "digest": "7e64fa8065af",
+          "problems": []
+        },
+        {
+          "name": "documental-rag",
+          "location": ".agents/skills",
+          "bytes": 705,
+          "files": 1,
+          "digest": "01f8f279a793",
+          "problems": []
+        },
+        {
+          "name": "documental-search",
+          "location": ".agents/skills",
+          "bytes": 665,
+          "files": 1,
+          "digest": "7d39c887b4b9",
+          "problems": []
+        },
+        {
+          "name": "documental-transfer",
+          "location": ".agents/skills",
+          "bytes": 988,
+          "files": 1,
+          "digest": "8753ebac8e30",
+          "problems": []
+        },
+        {
+          "name": "ui-ux-pro-max",
+          "location": ".agents/skills",
+          "bytes": 30512,
+          "files": 25,
+          "digest": "63543885027a",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "repo": "KronFlow",
+      "commands": 0,
+      "test": "pytest | npm test | python -m unittest discover -s tests",
+      "testLocations": 7,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "FAIL",
+      "errors": [
+        "INVALID_SKILL_YAML"
+      ],
+      "files": 1071,
+      "scanned": 836,
+      "score": 91,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "angular-frontend",
+          "location": ".agents/skills",
+          "bytes": 4233,
+          "files": 1,
+          "digest": "3001ee27dcd5",
+          "problems": []
+        },
+        {
+          "name": "backend-multitenant",
+          "location": ".agents/skills",
+          "bytes": 3948,
+          "files": 1,
+          "digest": "b18cf9397a64",
+          "problems": []
+        },
+        {
+          "name": "blandskron-git-flow",
+          "location": ".agents/skills",
+          "bytes": 4559,
+          "files": 1,
+          "digest": "55be3f3dbea2",
+          "problems": [
+            "YAML inválido en description"
+          ]
+        },
+        {
+          "name": "compose-deploy-and-ci",
+          "location": ".agents/skills",
+          "bytes": 3651,
+          "files": 1,
+          "digest": "37081cf6a773",
+          "problems": []
+        },
+        {
+          "name": "docs-and-agents-protocol",
+          "location": ".agents/skills",
+          "bytes": 3199,
+          "files": 1,
+          "digest": "e225c66d5b69",
+          "problems": []
+        },
+        {
+          "name": "ui-ux-pro-max",
+          "location": ".agents/skills",
+          "bytes": 19819,
+          "files": 48,
+          "digest": "345815219a25",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "repo": "KronForge",
+      "commands": 4,
+      "test": "npm test",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 344,
+      "scanned": 332,
+      "score": 100,
+      "agentsMd": true,
+      "claudeMd": "solo lo menciona",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "documentation-audit",
+          "location": "skills",
+          "bytes": 4531,
+          "files": 1,
+          "digest": "46a9635d590b",
+          "problems": []
+        },
+        {
+          "name": "github-pages-release",
+          "location": "skills",
+          "bytes": 4137,
+          "files": 1,
+          "digest": "2c45f2219cd2",
+          "problems": []
+        },
+        {
+          "name": "prompt-update",
+          "location": "skills",
+          "bytes": 4162,
+          "files": 1,
+          "digest": "7b768d1dc5bd",
+          "problems": []
+        },
+        {
+          "name": "safe-refactoring",
+          "location": "skills",
+          "bytes": 2114,
+          "files": 1,
+          "digest": "635c20571d00",
+          "problems": []
+        },
+        {
+          "name": "structured-code-review",
+          "location": "skills",
+          "bytes": 2232,
+          "files": 1,
+          "digest": "6828c2bc9aa7",
+          "problems": []
+        },
+        {
+          "name": "systematic-debugging",
+          "location": "skills",
+          "bytes": 2263,
+          "files": 1,
+          "digest": "3cef798977cb",
+          "problems": []
+        },
+        {
+          "name": "test-driven-development",
+          "location": "skills",
+          "bytes": 2469,
+          "files": 1,
+          "digest": "0f66e71af5a7",
+          "problems": []
+        }
+      ]
+    },
+    {
+      "repo": "KronIAM",
+      "commands": 2,
+      "test": "uv run pytest",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 779,
+      "scanned": 495,
+      "score": 91,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": []
+    },
+    {
+      "repo": "KronLearn",
+      "commands": 4,
+      "test": "npm test | pytest",
+      "testLocations": 11,
+      "undocumentedTests": [
+        "npm test"
+      ],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 998,
+      "scanned": 726,
+      "score": 95,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": []
+    },
+    {
+      "repo": "KronLLM",
+      "commands": 2,
+      "test": "uv run pytest",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 202,
+      "scanned": 146,
+      "score": 87,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": []
+    },
+    {
+      "repo": "KronMCP",
+      "commands": 2,
+      "test": "uv run pytest",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 195,
+      "scanned": 144,
+      "score": 87,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": []
+    },
+    {
+      "repo": "KronRAG",
+      "commands": 2,
+      "test": "uv run pytest",
+      "testLocations": 1,
+      "undocumentedTests": [],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 245,
+      "scanned": 193,
+      "score": 91,
+      "agentsMd": true,
+      "claudeMd": "importa AGENTS.md",
+      "kronforgeInstalled": false,
+      "skills": []
+    },
+    {
+      "repo": "KronRegistry",
+      "commands": 4,
+      "test": "npm test | go test ./...",
+      "testLocations": 2,
+      "undocumentedTests": [
+        "go test ./..."
+      ],
+      "commandIssue": null,
+      "validate": "PASS",
+      "errors": [],
+      "files": 190,
+      "scanned": 190,
+      "score": 95,
+      "agentsMd": true,
+      "claudeMd": "no existe",
+      "kronforgeInstalled": false,
+      "skills": [
+        {
+          "name": "author-manifest",
+          "location": "skills",
+          "bytes": 3455,
+          "files": 1,
+          "digest": "582b1598d48d",
+          "problems": []
+        },
+        {
+          "name": "compose-architecture",
+          "location": "skills",
+          "bytes": 3320,
+          "files": 1,
+          "digest": "9f68761eae81",
+          "problems": []
+        },
+        {
+          "name": "discover-components",
+          "location": "skills",
+          "bytes": 3689,
+          "files": 2,
+          "digest": "49679146bae0",
+          "problems": []
+        },
+        {
+          "name": "evaluate-stack",
+          "location": "skills",
+          "bytes": 3560,
+          "files": 2,
+          "digest": "89ce0191a8c3",
+          "problems": []
+        }
+      ]
+    }
+  ]
+}

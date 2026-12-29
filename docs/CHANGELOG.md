@@ -32,6 +32,19 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 - **Un clon en Windows ya no aparece modificado.** Git cambiaba los finales de línea, `doctor` marcaba todos los archivos y `update` quedaba bloqueado.
 - **[Roadmap](ROADMAP.md) reescrito** con metas medibles y [ADR-0013](adr/ADR-0013-measured-effect-as-delivery.md) en estado `proposed`. El [plan de los Ciclos 0–7](STRATEGIC_EVOLUTION_ROADMAP.md) pasa a histórico, con siete estados corregidos.
 - El índice de ADR deja de repetir tres decisiones.
+- **La memoria no pierde notas.** Dos notas con el mismo título conviven, `INDEX.md` las lista y ninguna se marca como verificada. `--evidence` guarda cómo se comprobó. `kronforge memory search <texto>` busca por palabras, sin distinguir tildes, y avisa si no encuentra nada.
+- **Un checkpoint queda `UNVERIFIED` por defecto**, y anota el commit. Para marcarlo `VERIFIED` hay que dar evidencia.
+- **Cambio de comportamiento:** al promover un aprendizaje, solo consta una revisión si se indica de quién con `--approved-by`. Sin ese dato, la nota dice que no consta y `trusted` queda en `false`.
+- **El informe de `audit` incluye el commit y una huella estable**: el mismo commit con los mismos hallazgos da la misma huella, que ahora también cubre los hallazgos. El esquema pasa a la versión 2.
+- `context --budget` calcula 2,35 bytes por token en vez de 4, según lo medido con documentación en español. Un mismo presupuesto selecciona menos archivos, porque antes se pasaba.
+- **Cambio de comportamiento: `score` mide el repositorio y no a KronForge.** Instalarlo ya no suma puntos, y un archivo vacío o con solo títulos tampoco. Los puntajes cambian respecto a la 3.5.0. El CLI indica qué falta en cada dimensión.
+- `evaluateSkills` revisa también `.agents/skills/` y `.claude/skills/`, y rechaza un skill sin descripción útil o sin instrucciones. Ya no exige secciones con un título concreto.
+- El CI ejecuta las evaluaciones sin costo y falla si reaparece una falla corregida.
+- La [matriz de compatibilidad](AGENT_COMPATIBILITY.md) separa lo comprobado en Claude Code de lo que solo se contrastó con documentación.
+
+## [3.5.0] - 2026-11-27
+
+### Añadido
 
 - **Extensión ECC (integrada en Ciclos 1, 3 y 4):** auto-reparación segura (`kronforge repair`), adaptador nativo para Codex (`.codex/AGENTS.md`), **Agent Config & MCP Shield** en `governance-validator.mjs` (`.claude/settings*.json`, `.mcp.json`, `hooks/hooks.json`), memoria persistente y checkpoints en Markdown (`kronforge memory init|save|search|checkpoint`) y aprendizaje continuo en cuarentena con promoción solo tras aprobación humana explícita (`kronforge learn record|list|promote --approve`, `tests/ecc-inspired-capabilities.test.mjs`).
 - **Ciclo 7 (Stabilization & Multi-OS Release Readiness):** Matriz CI multi-OS (`ubuntu-latest`, `windows-latest`, `macos-latest`) en `.github/workflows/validate.yml`, prueba de instalación limpia desde tarball `.tgz` sobre repositorio Brownfield Python (`tests/tarball-clean-install.test.mjs`) y actualización de `README.md` (7 capas y nuevos comandos CLI).
@@ -42,22 +55,14 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 - **Ciclo 2 (Engineering Lifecycle):** 8 nuevos activos canónicos en `library/` (74 totales, 7 skills proyectadas `agentskills.io`): `project-constitution.template.md`, `feature-spec.template.md`, `brownfield-delta-change.playbook.md`, `agent-roles-and-handoffs.pattern.md` y 4 skills ejecutables (`test-driven-development`, `systematic-debugging`, `structured-code-review`, `safe-refactoring`), integrados en los packs `agents-first`, `testing` y `spec-driven`.
 - **Ciclo 1 (Operational Foundation):** Stack & Repo Detector (`scripts/lib/detector.mjs`), catálogo de perfiles (`startup`, `opensource`, `enterprise`) y 7 packs selectivos (`scripts/lib/packs.mjs`), generador de contexto y adaptadores (`scripts/lib/context-generator.mjs`), instalador seguro con lock SHA-256, dry-run, detección de deriva/conflictos, rollback y diagnóstico (`scripts/lib/installer.mjs`), integrados en CLI (`detect`, `packs`, `init`, `install`, `update`, `uninstall`, `rollback`, `doctor`), API y tipos TS (`tests/operational-foundation.test.mjs`).
 - **Ciclo 0 (Arquitectura y Roadmap):** [ADR-0012](adr/ADR-0012-universal-evolution-architecture.md) y [Roadmap Estratégico Ciclos 0–7](STRATEGIC_EVOLUTION_ROADMAP.md).
-
 - Script `npm run release -- <version> [--push]` en `scripts/release.mjs` para sincronizar versiones, validar `npm run quality`, etiquetar y desplegar a npm en un solo paso.
 - Migración de `.github/workflows/publish-npm.yml` a npm Trusted Publishing (OIDC) sin `NPM_TOKEN`.
-
 - Perfil de trabajo con un único mantenedor, aviso de privacidad del portal y primer borrador del prompt de auditoría técnica de privacidad en la biblioteca. Canal privado de reportes de seguridad habilitado y verificado.
-
 - Validación documental del perfil de mantenedor único y ensayo del prompt de privacidad sobre el portal estático, con configuración observada y brechas pendientes de decisión.
-
 - Guía visual de uso de KronForge en la portada y el README, con capturas reales de la biblioteca y el visor. El recorrido nativo y el kit sintético v2 se centran en Codex.
-
 - Ensayo reproducible del kit externo en mini proyectos Node.js y Python, con evidencia del ciclo de vida del pack y del descubrimiento y la ejecución en los clientes probados.
-
 - Kit sintético para la prueba de dos equipos, con instrucciones de Codex CLI y Claude Code, rutas de adopción comparables y plantilla de evidencia.
-
 - [Prototipo local de packs](KRONFORGE_PACK_PREVIEW.md) con manifiestos fijados, plan revisable, estado por generación y pruebas de ciclo de vida. Ensayo npm offline para el código genérico y proyecciones sintéticas para verificar compatibilidad de instalación.
-
 - [Auditoría de evolución de KronForge](audits/KRONFORGE_EVOLUTION_AUDIT.md) con investigación de estándares y distribución, arquitectura objetivo, contratos para packs y roadmap por ciclos.
 - [ADR-0009](adr/ADR-0009-pack-composition-and-distribution.md), [ADR-0010](adr/ADR-0010-pinned-installation-and-trust.md) y [ADR-0011](adr/ADR-0011-external-adoption-before-cli.md) en estado `proposed`.
 - [Ficha de BLK-ENG-001](KRONFORGE_C0_BLK_ENG_001.md) y ensayo reproducible con datos sintéticos. C0 y el piloto interno C1 para A + R están cerrados. El cierre de C1 registra el ensayo del autor y la excepción a la revisión independiente autorizada por el titular.
@@ -71,8 +76,6 @@ Todos los cambios notables en este proyecto serán documentados en este archivo.
 - Identidad KronForge, temas oscuro, claro y sistema, recursos SVG originales e iconos y fuentes locales.
 - Acceso directo a skills, prompts, protocolos y referencias, con enlaces a arquitectura, gobernanza y calidad.
 - URL de descubrimiento y metadatos alineados con el subdirectorio actual de GitHub Pages.
-
-## [3.5.0] - 2026-11-27
 
 ### Modificado
 

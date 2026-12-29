@@ -2,8 +2,11 @@ import {lstat, readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {detectRepository} from './detector.mjs';
 
+// Medido con documentación técnica en español y Claude Opus 5.6 (de 2,2 a 2,5). Otros textos y modelos cuentan distinto.
+const BYTES_PER_TOKEN = 2.35;
+
 function estimateTokens(text) {
-    return Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
+    return Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_PER_TOKEN);
 }
 
 async function readIfFile(target) {
@@ -130,7 +133,7 @@ export async function discoverContext(targetDir = process.cwd()) {
     return {
         root,
         name: detection.name,
-        tokenHeuristic: 'ceil(utf8Bytes / 4)',
+        tokenHeuristic: `ceil(utf8Bytes / ${BYTES_PER_TOKEN})`,
         summary: {
             totalFiles: entries.length,
             totalEstimatedTokens,

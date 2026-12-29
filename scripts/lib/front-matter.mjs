@@ -176,6 +176,17 @@ export function frontMatterProblems(source) {
     return problems;
 }
 
+// Texto de un campo de primer nivel, también si ocupa varias líneas. No sirve para listas ni mapas.
+export function frontMatterText(source, key) {
+    const lines = (String(source).match(BLOCK)?.[1] ?? '').split(/\r?\n/);
+    const at = lines.findIndex((line) => line.startsWith(`${key}:`));
+    if (at < 0) return '';
+    const parts = [lines[at].slice(key.length + 1).trim()];
+    for (let i = at + 1; i < lines.length && /^(?:\s|$)/.test(lines[i]); i += 1) parts.push(lines[i].trim());
+    if (/^[|>]/.test(parts[0])) parts.shift();
+    return parts.join(' ').trim().replace(/^(["'])([\s\S]*)\1$/, '$2');
+}
+
 // Devuelve el texto tal cual si YAML lo lee igual y entre comillas si no.
 export function yamlScalar(value) {
     const text = String(value);

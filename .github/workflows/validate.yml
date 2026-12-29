@@ -45,6 +45,24 @@ jobs:
       - name: Calculate AI Repository Score
         run: npm run score
 
+  evals:
+    name: Free evaluations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Known failures stay fixed
+        run: node evals/probes.mjs --check
+      - name: Graders reject shallow solutions
+        run: node evals/agentic/run.mjs --selftest
+      - name: Asset cost and discovery
+        run: |
+          node evals/measure-assets.mjs
+          node evals/discovery.mjs
+
   browser:
     name: Browser and accessibility checks
     runs-on: ubuntu-latest

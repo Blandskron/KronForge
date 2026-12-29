@@ -73,8 +73,30 @@ test('memory, checkpoints y aprendizaje continuo en cuarentena exigen aprobació
         const found = await searchMemory(dir, 'tmpdir');
         assert.equal(found.matches.length, 1);
 
+        // Mismo título el mismo día: conviven, y el índice las lista sin perder lo que escribió el equipo.
+        await writeFile(path.join(dir, '.kronforge/memory/INDEX.md'), '# Índice\n\nNota del equipo.\n');
+        const second = await saveMemoryEntry(dir, {title: 'Decisión de pruebas', content: 'Otra: con dos puntos.', evidence: 'npm test: 90 ok'});
+        assert.notEqual(second.path, saved.path);
+        assert.match(await readFile(path.join(dir, saved.path), 'utf8'), /tmpdir/);
+        const note = await readFile(path.join(dir, second.path), 'utf8');
+        assert.match(note, /^evidence: "npm test: 90 ok"$/m);
+        assert.doesNotMatch(note, /verified/);
+        const index = await readFile(path.join(dir, '.kronforge/memory/INDEX.md'), 'utf8');
+        assert.match(index, /Nota del equipo\./);
+        for (const {path: file} of [saved, second]) assert.equal(index.split(`](${path.basename(file)})`).length, 2);
+
+        // Busca por palabras sueltas y sin tildes, desde la carpeta actual o indicando otra.
+        const search = (args, cwd = dir) => spawnSync(process.execPath, [CLI, 'memory', 'search', ...args], {encoding: 'utf8', cwd});
+        assert.match(search(['decision', 'tmpdir']).stdout, /decision-de-pruebas\.md/);
+        assert.match(search([dir, 'tmpdir'], os.tmpdir()).stdout, /decision-de-pruebas\.md/);
+        assert.match(search(['kubernetes']).stderr, /Ninguna nota/);
+
         const cp = await createCheckpoint(dir, {label: 'pre-release', notes: '58 tests ok'});
         assert.match(cp.sha256, /^[a-f0-9]{64}$/);
+        assert.equal(cp.status, 'UNVERIFIED');
+        await assert.rejects(createCheckpoint(dir, {status: 'VERIFIED'}), /necesita evidencia/);
+        const verified = await createCheckpoint(dir, {status: 'VERIFIED', evidence: 'npm test: 90 ok'});
+        assert.deepEqual(verified.evidence, ['npm test: 90 ok']);
 
         const cand = await recordLearningCandidate(dir, {
             title: 'Evitar shell true en Windows',
@@ -89,7 +111,15 @@ test('memory, checkpoints y aprendizaje continuo en cuarentena exigen aprobació
             /aprobación humana/i
         );
 
-        const promoted = await promoteLearningCandidate(dir, cand.id, {approved: true});
+        const promoted = await promoteLearningCandidate(dir, cand.id, {approved: true, approvedBy: 'Ana'});
+        assert.match(await readFile(path.join(dir, promoted.memoryPath), 'utf8'), /revisión declarada de Ana/);
+        await assert.rejects(promoteLearningCandidate(dir, cand.id, {approved: true}), /ya se promovió/);
+
+        // Sin decir quién revisó, no se afirma que lo hiciera una persona.
+        const other = await recordLearningCandidate(dir, {title: 'otra', lesson: 'x'});
+        const unsigned = await promoteLearningCandidate(dir, other.id, {approved: true});
+        assert.equal(unsigned.candidate.trusted, false);
+        assert.match(await readFile(path.join(dir, unsigned.memoryPath), 'utf8'), /sin constancia de quién lo revisó/);
         assert.equal(promoted.promoted, true);
         assert.equal(promoted.candidate.trusted, true);
 
@@ -98,6 +128,6 @@ test('memory, checkpoints y aprendizaje continuo en cuarentena exigen aprobació
 
         const cliCheck = spawnSync(process.execPath, [CLI, 'learn', 'list', '--dir', dir, '--json'], {encoding: 'utf8'});
         assert.equal(cliCheck.status, 0);
-        assert.equal(JSON.parse(cliCheck.stdout).candidates.length, 1);
+        assert.equal(JSON.parse(cliCheck.stdout).candidates.length, 2);
     });
 });

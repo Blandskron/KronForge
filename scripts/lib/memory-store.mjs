@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {yamlScalar} from './front-matter.mjs';
+import {currentCommit} from './git-state.mjs';
 import {findSecrets} from './secret-scanner.mjs';
 
 const MEMORY_DIR = '.kronforge/memory';
@@ -19,6 +21,37 @@ function slugify(value) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 48) || 'entry';
+}
+
+// Escribe sin pisar nada: si el nombre está ocupado, agrega un número.
+async function writeNew(root, folder, name, extension, content) {
+    for (let n = 1; ; n += 1) {
+        const relative = `${folder}/${name}${n > 1 ? `-${n}` : ''}${extension}`;
+        try {
+            await writeFile(path.join(root, relative), content, {encoding: 'utf8', flag: 'wx'});
+            return relative;
+        } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+        }
+    }
+}
+
+const noteFiles = async (memDir) => (await readdir(memDir).catch(() => [])).filter((file) => file.endsWith('.md') && file !== 'INDEX.md').sort();
+
+// Agrega al índice las notas que falten. No reescribe lo que ya tiene.
+async function updateIndex(root) {
+    const memDir = path.join(root, MEMORY_DIR);
+    const indexPath = path.join(memDir, 'INDEX.md');
+    const index = await readFile(indexPath, 'utf8');
+    const lines = [];
+    for (const file of await noteFiles(memDir)) {
+        if (index.includes(`](${file})`)) continue;
+        const heading = (await readFile(path.join(memDir, file), 'utf8')).match(/^# (.+)$/m)?.[1] || file;
+        lines.push(`- [${heading.trim().replace(/[[\]]/g, '')}](${file})`);
+    }
+    if (!lines.length) return;
+    const separator = /^- .*\n$/m.test(index.slice(index.trimEnd().lastIndexOf('\n') + 1)) ? '' : '\n';
+    await writeFile(indexPath, `${index.trimEnd()}\n${separator}${lines.join('\n')}\n`, 'utf8');
 }
 
 export async function initMemory(targetDir = process.cwd()) {
@@ -51,7 +84,7 @@ export async function initMemory(targetDir = process.cwd()) {
 
 export async function saveMemoryEntry(targetDir = process.cwd(), options = {}) {
     const root = path.resolve(targetDir);
-    const title = String(options.title || '').trim();
+    const title = String(options.title || '').replace(/\s+/g, ' ').trim();
     const content = String(options.content || '').trim();
     if (!title || !content) {
         throw new Error('Se requieren --title y --content para guardar una nota de memoria.');
@@ -59,23 +92,21 @@ export async function saveMemoryEntry(targetDir = process.cwd(), options = {}) {
 
     await initMemory(root);
     const today = new Date().toISOString().slice(0, 10);
-    const fileName = `${today}-${slugify(title)}.md`;
-    const relativePath = `${MEMORY_DIR}/${fileName}`;
-    const fullPath = path.join(root, relativePath);
+    const evidence = String(options.evidence || '').replace(/\s+/g, ' ').trim();
     const tags = Array.isArray(options.tags) ? options.tags : [];
 
     const body = `---
-title: ${title}
+title: ${yamlScalar(title)}
 date: ${today}
-tags: [${tags.join(', ')}]
-verified: true
+tags: [${tags.map(yamlScalar).join(', ')}]${evidence ? `\nevidence: ${yamlScalar(evidence)}` : ''}
 ---
 
 # ${title}
 
 ${content}
 `;
-    await writeFile(fullPath, body, 'utf8');
+    const relativePath = await writeNew(root, MEMORY_DIR, `${today}-${slugify(title)}`, '.md', body);
+    await updateIndex(root);
     return {
         saved: true,
         path: relativePath,
@@ -86,20 +117,15 @@ ${content}
 export async function searchMemory(targetDir = process.cwd(), query = '') {
     const root = path.resolve(targetDir);
     const memDir = path.join(root, MEMORY_DIR);
-    const q = String(query || '').trim().toLocaleLowerCase('es');
-
-    let files;
-    try {
-        files = (await readdir(memDir)).filter((f) => f.endsWith('.md')).sort();
-    } catch {
-        return {root, query: q, matches: []};
-    }
+    const plain = (text) => text.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const q = String(query || '').trim();
+    const words = plain(q).split(/\s+/).filter(Boolean);
 
     const matches = [];
-    for (const file of files) {
-        const full = path.join(memDir, file);
-        const text = await readFile(full, 'utf8');
-        if (!q || text.toLocaleLowerCase('es').includes(q) || file.toLocaleLowerCase('es').includes(q)) {
+    for (const file of await noteFiles(memDir)) {
+        const text = await readFile(path.join(memDir, file), 'utf8');
+        const haystack = plain(`${file}\n${text}`);
+        if (words.every((word) => haystack.includes(word))) {
             matches.push({
                 path: `${MEMORY_DIR}/${file}`,
                 bytes: Buffer.byteLength(text, 'utf8'),
@@ -118,14 +144,20 @@ export async function createCheckpoint(targetDir = process.cwd(), options = {}) 
 
     const timestamp = new Date().toISOString();
     const id = `${timestamp.slice(0, 10)}-${slugify(label)}-${Date.now().toString(36)}`;
+    const evidence = [options.evidence || []].flat().map((item) => typeof item === 'string' ? item.trim() : item).filter(Boolean);
+    const status = options.status || 'UNVERIFIED';
+    if (status === 'VERIFIED' && !evidence.length) {
+        throw new Error('Un checkpoint VERIFIED necesita evidencia: el comando que ejecutaste y su resultado (--evidence).');
+    }
     const payload = {
         schemaVersion: 1,
         id,
         label,
         createdAt: timestamp,
-        status: options.status || 'VERIFIED',
+        commit: currentCommit(root),
+        status,
         notes: options.notes || '',
-        evidence: options.evidence || []
+        evidence
     };
     const serialized = `${JSON.stringify(payload, null, 2)}\n`;
     const relativePath = `${CHECKPOINTS_DIR}/${id}.json`;
@@ -198,7 +230,7 @@ export async function listLearningCandidates(targetDir = process.cwd()) {
 
 export async function promoteLearningCandidate(targetDir = process.cwd(), candidateId, options = {}) {
     if (options.approved !== true) {
-        throw new Error('Promover un aprendizaje requiere aprobación humana explícita (--approve).');
+        throw new Error('Promover un aprendizaje requiere aprobación humana: --approve y, para que conste quién revisó, --approved-by <nombre>.');
     }
     const root = path.resolve(targetDir);
     const store = await readLearningStore(root);
@@ -206,19 +238,26 @@ export async function promoteLearningCandidate(targetDir = process.cwd(), candid
     if (!candidate) {
         throw new Error(`Candidato de aprendizaje no encontrado: ${candidateId}`);
     }
+    if (candidate.status === 'promoted') {
+        throw new Error(`Ese candidato ya se promovió: ${candidate.promotedPath}`);
+    }
+
+    // `--approve` también lo puede pasar un agente: solo se anota una revisión si se dice de quién fue.
+    const approvedBy = String(options.approvedBy || '').replace(/\s+/g, ' ').trim() || null;
 
     if ([candidate.title, candidate.lesson, candidate.evidence || ''].some(isUnsafeLearning)) {
         throw new Error('Promoción bloqueada por control de seguridad.');
     }
 
     const saved = await saveMemoryEntry(root, {
-        title: `Lección aprobada: ${candidate.title}`,
-        content: `${candidate.lesson}\n\n- **Evidencia original:** ${candidate.evidence}\n- **ID candidato:** \`${candidate.id}\`\n- **Promovido:** aprobación humana explícita`,
-        tags: ['learning', 'approved']
+        title: `Lección: ${candidate.title}`,
+        content: `${candidate.lesson}\n\n- **Evidencia original:** ${candidate.evidence}\n- **ID candidato:** \`${candidate.id}\`\n- **Promovido:** ${approvedBy ? `con la revisión declarada de ${approvedBy}` : 'sin constancia de quién lo revisó'}`,
+        tags: ['learning', approvedBy ? 'reviewed' : 'unreviewed']
     });
 
     candidate.status = 'promoted';
-    candidate.trusted = true;
+    candidate.trusted = Boolean(approvedBy);
+    candidate.approvedBy = approvedBy;
     candidate.promotedAt = new Date().toISOString();
     candidate.promotedPath = saved.path;
 

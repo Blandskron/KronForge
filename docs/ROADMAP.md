@@ -19,23 +19,23 @@ Que un agente resuelva mejor una tarea real con KronForge que sin él, en cualqu
 
 ## Tablero
 
-Cada versión vuelve a medir estas cifras con las [evaluaciones](../evals/README.md). «Hoy» corresponde a la 3.5.0.
+Cada versión vuelve a medir estas cifras con las [evaluaciones](../evals/README.md). La columna 3.6.0 se midió el 2026-12-29; un guion indica que no se volvió a medir.
 
-| Qué se mide | Hoy | Meta | Versión | Evaluación |
-|---|---:|---:|---|---|
-| Skills instalados que Claude Code muestra con su descripción | 0 de 4 | todos | v3.6 | `client-context` |
-| Perfiles que entregan `AGENTS.md` a Claude Code | 0 de 3 | 3 de 3 | v3.6 | `client-context` |
-| Repositorios Kron con el comando de pruebas correcto | 4 de 11 | 11 de 11 | v3.6 | `ecosystem` |
-| Secretos de prueba detectados | 2 de 14 | 12 de 14 | v3.6 | `probes` |
-| Fallas conocidas resueltas | 0 de 21 | 20 de 21 | v3.6 | `probes` |
-| Skills con su efecto publicado | 0 de 7 | 7 de 7 | v3.7 | `agentic` |
-| Clientes comprobados | 1 | 3 | v3.7 | `client-context` |
-| Tareas con el activo correcto entre los tres primeros | 13 de 20 | 18 de 20 | v4.0 | `discovery` |
-| Tokens para encontrar un activo | 3.400 | 500 | v4.0 | `discovery` |
-| Prompts que piden permiso para trabajo reversible | 13 de 13 | 0 | v4.0 | `measure-assets` |
-| Copias distintas de los 3 skills compartidos en Kron | 8 | 3 | v4.5 | `ecosystem` |
-| Repositorios Kron que lo conservan 30 días | 0 | 5 | v4.5 | `ecosystem` |
-| Repositorios ajenos a Kron donde se repite la mejora | 0 | 3 | v4.5 | `agentic` |
+| Qué se mide | 3.5.0 | 3.6.0 | Meta | Versión | Evaluación |
+|---|---:|---:|---:|---|---|
+| Skills instalados que Claude Code muestra con su descripción | 0 de 4 | 4 de 4 | todos | v3.6 | `client-context` |
+| Perfiles que entregan `AGENTS.md` a Claude Code | 0 de 3 | 3 de 3 | 3 de 3 | v3.6 | `client-context` |
+| Repositorios Kron con el comando de pruebas correcto | 4 de 11 | 11 de 11 | 11 de 11 | v3.6 | `ecosystem` |
+| Secretos de prueba detectados | 2 de 14 | 14 de 14 | 12 de 14 | v3.6 | `probes` |
+| Fallas conocidas resueltas | 0 de 21 | 20 de 21 | 20 de 21 | v3.6 | `probes` |
+| Skills con su efecto publicado | 0 de 7 | 0 de 7 | 7 de 7 | v3.7 | `agentic` |
+| Clientes comprobados | 1 | 1 | 3 | v3.7 | `client-context` |
+| Tareas con el activo correcto entre los tres primeros | 13 de 20 | 13 de 20 | 18 de 20 | v4.0 | `discovery` |
+| Tokens para encontrar un activo | 3.400 | 3.400 | 500 | v4.0 | `discovery` |
+| Prompts que piden permiso para trabajo reversible | 13 de 13 | 13 de 13 | 0 | v4.0 | `measure-assets` |
+| Copias distintas de los 3 skills compartidos en Kron | 8 | — | 3 | v4.5 | `ecosystem` |
+| Repositorios Kron que lo conservan 30 días | 0 | — | 5 | v4.5 | `ecosystem` |
+| Repositorios ajenos a Kron donde se repite la mejora | 0 | — | 3 | v4.5 | `agentic` |
 
 ## v3.6 — Que llegue y no estorbe
 
@@ -51,22 +51,24 @@ Las cuatro primeras tareas son las que más cambian el resultado. Sin ellas, lo 
 | 3.6-4 | Escribir solo dentro de un bloque marcado. Un archivo previo no impide instalar, y `uninstall` y `rollback` dejan el repositorio como estaba | p04, p05, p15; la p17 quedó resuelta con la 3.6-3 | hecho |
 | 3.6-5 | Detectar `uv` y monorepos, y distinguir un comando detectado de uno ejecutado con éxito | p10, p11 | hecho |
 | 3.6-6 | Secretos: más formatos, `.env` y archivos sin extensión, aviso cuando no se lee todo y sin alarmas por datos de prueba | p08, p09 | hecho |
-| 3.6-7 | Memoria sin sobrescrituras, checkpoints sin verificar por defecto, aprobación humana solo si la hubo, informe con commit y huella estable, y presupuesto de contexto con la densidad medida | p06, p07, p18, p19, p20 | pendiente |
-| 3.6-8 | El puntaje deja de premiar archivos vacíos y la instalación de KronForge, y revisa los skills de las carpetas nativas | p12, p13, p14 | pendiente |
-| 3.6-9 | Ejecutar en CI las evaluaciones sin costo | — | pendiente |
-| 3.6-10 | Pasar a la sección 3.5.0 del changelog lo que sigue «Sin publicar» y actualizar la [matriz de compatibilidad](AGENT_COMPATIBILITY.md) con la versión de cliente probada | — | pendiente |
+| 3.6-7 | Memoria sin sobrescrituras, checkpoints sin verificar por defecto, aprobación humana solo si la hubo, informe con commit y huella estable, y presupuesto de contexto con la densidad medida | p06, p07, p18, p19, p20 | hecho |
+| 3.6-8 | El puntaje deja de premiar archivos vacíos y la instalación de KronForge, y revisa los skills de las carpetas nativas | p12, p13, p14 | hecho |
+| 3.6-9 | Ejecutar en CI las evaluaciones sin costo | — | hecho |
+| 3.6-10 | Pasar a la sección 3.5.0 del changelog lo que sigue «Sin publicar» y actualizar la [matriz de compatibilidad](AGENT_COMPATIBILITY.md) con la versión de cliente probada | — | hecho |
 
-La 3.6-1 se terminó el 2026-12-29 y sigue sin publicar. Claude Code 2.1.220 muestra los 7 skills con su descripción, también con finales de línea CRLF, y `validate` señala la línea que un lector YAML estricto rechaza o recorta. Se comprueba con `client-context` y con las pruebas del repositorio.
+La 3.6-1 se terminó el 2026-12-29. Claude Code 2.1.220 muestra los 7 skills con su descripción, también con finales de línea CRLF, y `validate` señala la línea que un lector YAML estricto rechaza o recorta. Se comprueba con `client-context` y con las pruebas del repositorio.
 
-La 3.6-2 también está hecha y sin publicar. Claude Code recibe con su descripción los 4 skills que instala cada uno de los tres perfiles; antes, ninguno. `update` mueve los skills de una instalación anterior, `rollback` los devuelve y un skill propio con el mismo nombre se respeta. Otros clientes se contrastaron solo con su documentación.
+La 3.6-2 también está hecha. Claude Code recibe con su descripción los 4 skills que instala cada uno de los tres perfiles; antes, ninguno. `update` mueve los skills de una instalación anterior, `rollback` los devuelve y un skill propio con el mismo nombre se respeta. Otros clientes se contrastaron solo con su documentación.
 
-La 3.6-3 está hecha y sin publicar. Claude Code recibe `AGENTS.md` con el índice de lo instalado en los tres perfiles; antes, en ninguno. El contexto que añade KronForge a cada sesión, con los skills, va de 3.482 bytes en `startup` a 5.766 en `enterprise`.
+La 3.6-3 está hecha. Claude Code recibe `AGENTS.md` con el índice de lo instalado en los tres perfiles; antes, en ninguno. El contexto que añade KronForge a cada sesión, con los skills, va de 3.605 bytes en `startup` a 5.889 en `enterprise`.
 
-La 3.6-4 está hecha y sin publicar, con el contrato de [ADR-0014](adr/ADR-0014-managed-block.md). Se ensayó en copias de los otros 10 repositorios Kron: `init` solo agrega 18 líneas al `AGENTS.md` de cada uno, y tanto `rollback` como `uninstall` lo devuelven byte a byte. `uninstall` conserva `.kronforge/history/` para poder deshacerlo.
+La 3.6-4 está hecha, con el contrato de [ADR-0014](adr/ADR-0014-managed-block.md). Se ensayó en copias de los otros 10 repositorios Kron: `init` solo agrega 18 líneas al `AGENTS.md` de cada uno, y tanto `rollback` como `uninstall` lo devuelven byte a byte. `uninstall` conserva `.kronforge/history/` para poder deshacerlo.
 
-La 3.6-5 está hecha y sin publicar. `ecosystem` encuentra el comando de pruebas en los 11 repositorios Kron, frente a 4 con la 3.5.0. En 10 coincide con lo que documentan su CI o sus guías; en KronLearn, el `npm test` de la raíz existe pero no está documentado. Es una comparación de textos: esas pruebas no se ejecutaron. Para eso está `kronforge detect --run`.
+La 3.6-5 está hecha. `ecosystem` encuentra el comando de pruebas en los 11 repositorios Kron, frente a 4 con la 3.5.0. En 10 coincide con lo que documentan su CI o sus guías; en KronLearn, el `npm test` de la raíz existe pero no está documentado. Es una comparación de textos: esas pruebas no se ejecutaron. Para eso está `kronforge detect --run`.
 
-La 3.6-6 está hecha y sin publicar. En los repositorios Kron, las 5 alarmas falsas desaparecen y se leen todos los archivos de texto que Git versiona o versionaría. Que ahora no haya alarmas no demuestra que no haya secretos: el escáner solo reconoce los formatos que conoce, no revisa el historial de Git y no abre los `.env` ignorados.
+La 3.6-6 está hecha. En los repositorios Kron, las 5 alarmas falsas desaparecen y se leen todos los archivos de texto que Git versiona o versionaría. Que ahora no haya alarmas no demuestra que no haya secretos: el escáner solo reconoce los formatos que conoce, no revisa el historial de Git y no abre los `.env` ignorados.
+
+Las tareas 3.6-7 a 3.6-10 también están hechas. Con ellas quedan resueltas 20 de las 21 sondas; la p21, que el enrutador de contexto vea packs y skills, sigue pendiente. Instalar KronForge ya no cambia el puntaje de un repositorio, así que las cifras de `score` no se comparan con las de la 3.5.0.
 
 **Termina cuando:**
 

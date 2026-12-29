@@ -27,7 +27,7 @@ export function bindAssuranceDashboard() {
             output.appendChild(header);
 
             const meta = document.createElement('p');
-            meta.textContent = `Protocolo: ${report.protocol || 'AFP-004'} · Gobernanza: ${report.governanceStatus || 'N/A'} · Hallazgos: ${report.findings?.length ?? 0}`;
+            meta.textContent = `${report.commit ? `Commit: ${report.commit} · ` : ''}Protocolo: ${report.protocol || 'AFP-004'} · Gobernanza: ${report.governanceStatus || 'N/A'} · Hallazgos: ${report.findings?.length ?? 0}`;
             output.appendChild(meta);
 
             const list = document.createElement('ul');

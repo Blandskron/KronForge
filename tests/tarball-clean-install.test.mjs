@@ -65,7 +65,10 @@ test('instalación limpia desde tarball npm .tgz ejecuta el ciclo operativo comp
 
         const scoreRun = spawnSync(process.execPath, [installedCli, 'score', targetRepo, '--json'], {encoding: 'utf8'});
         assert.equal(scoreRun.status, 0, scoreRun.stderr);
-        assert.ok(JSON.parse(scoreRun.stdout).total >= 70);
+        // Archivos con solo un título e instalar KronForge no bastan para aprobar.
+        const score = JSON.parse(scoreRun.stdout);
+        assert.equal(score.dimensions.length, 5);
+        assert.ok(score.total > 0 && score.total < 60, String(score.total));
 
         const contextRun = spawnSync(process.execPath, [installedCli, 'context', targetRepo, '--task', 'seguridad', '--budget', '1000', '--json'], {encoding: 'utf8'});
         assert.equal(contextRun.status, 0, contextRun.stderr);

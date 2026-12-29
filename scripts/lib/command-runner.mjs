@@ -1,17 +1,11 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {detectRepository} from './detector.mjs';
+import {currentCommit} from './git-state.mjs';
 import {readLock, writeLock} from './installer.mjs';
 
 // `dev` y `start` no terminan solos, así que no se pueden comprobar así.
 export const RUNNABLE_COMMANDS = ['test', 'test:ci', 'lint', 'typecheck', 'build', 'validate', 'quality'];
-
-function currentCommit(root) {
-    const git = (...args) => spawnSync('git', args, {cwd: root, encoding: 'utf8'});
-    const head = git('rev-parse', '--short', 'HEAD');
-    if (head.status !== 0) return null;
-    return head.stdout.trim() + (git('status', '--porcelain').stdout.trim() ? '+cambios' : '');
-}
 
 // Ejecuta los comandos detectados que se pidan, en la raíz y en cada paquete, y anota el resultado en el lock si lo hay.
 export async function runDetectedCommands(targetDir, {names = [], dryRun = false, stdio = 'ignore'} = {}) {

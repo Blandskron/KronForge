@@ -125,6 +125,8 @@ await replaceInFile('README.md', (text) =>
 
 await replaceInFile('docs/CHANGELOG.md', (text) => {
     if (text.includes(`## [${nextVersion}]`)) return text;
+    // Lo acumulado en «Sin publicar» pasa a ser el contenido de la versión.
+    if (/^## Sin publicar(?:\r?\n)+- /m.test(text)) return text.replace(/^## Sin publicar(?=\r?$)/m, `## [${nextVersion}] - ${today}`);
     return text.replace(
         /^## \[(\d+\.\d+\.\d+)\]/m,
         `## [${nextVersion}] - ${today}\n\n### Modificado\n\n- Release ${nextVersion} preparada con \`npm run release\` y desplegada por npm Trusted Publishing (OIDC).\n\n## [$1]`

@@ -22,6 +22,8 @@ node evals/client-context.mjs --out evals/results/<fecha>
 node evals/ecosystem.mjs --repos <carpeta> --out evals/results/<fecha>
 ```
 
+El CI ejecuta en cada cambio `measure-assets`, `discovery`, `probes.mjs --check` y la autoprueba de `agentic`. Con `--check`, la orden falla si reaparece una falla corregida. `client-context` y `ecosystem` se ejecutan a mano, porque necesitan `claude` instalado o los otros repositorios.
+
 Sin `--out` solo muestran el resultado. `probes.mjs --verbose` agrega lo observado en cada sonda. `client-context.mjs --root <carpeta>` mide otra copia de KronForge, por ejemplo la de una versión anterior.
 
 ## Efecto en agentes

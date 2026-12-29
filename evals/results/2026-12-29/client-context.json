@@ -1,0 +1,132 @@
+{
+  "schema": "kronforge-client-context/1",
+  "client": "2.1.220 (Claude Code)",
+  "rows": [
+    {
+      "layout": "sin KronForge",
+      "textBytes": 14032,
+      "agentsMd": null,
+      "index": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 0
+    },
+    {
+      "layout": "init startup",
+      "textBytes": 17637,
+      "agentsMd": true,
+      "index": true,
+      "skillsWithDescription": [
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 3605
+    },
+    {
+      "layout": "init opensource",
+      "textBytes": 18342,
+      "agentsMd": true,
+      "index": true,
+      "skillsWithDescription": [
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 4310
+    },
+    {
+      "layout": "init enterprise",
+      "textBytes": 19921,
+      "agentsMd": true,
+      "index": true,
+      "skillsWithDescription": [
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 5889
+    },
+    {
+      "layout": "init sobre archivos del equipo",
+      "textBytes": 16768,
+      "agentsMd": true,
+      "index": true,
+      "skillsWithDescription": [
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 2736
+    },
+    {
+      "layout": "solo AGENTS.md",
+      "textBytes": 14045,
+      "agentsMd": false,
+      "index": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 13
+    },
+    {
+      "layout": "CLAUDE.md importa AGENTS.md",
+      "textBytes": 14460,
+      "agentsMd": true,
+      "index": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 428
+    },
+    {
+      "layout": "skills en .agents/skills",
+      "textBytes": 14044,
+      "agentsMd": null,
+      "index": false,
+      "skillsWithDescription": [],
+      "skillsWithoutDescription": [],
+      "addedBytes": 12
+    },
+    {
+      "layout": "skills en .claude/skills",
+      "textBytes": 16292,
+      "agentsMd": null,
+      "index": false,
+      "skillsWithDescription": [
+        "documentation-audit",
+        "github-pages-release",
+        "prompt-update",
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 2260
+    },
+    {
+      "layout": "skills en .claude/skills, con CRLF",
+      "textBytes": 16292,
+      "agentsMd": null,
+      "index": false,
+      "skillsWithDescription": [
+        "documentation-audit",
+        "github-pages-release",
+        "prompt-update",
+        "safe-refactoring",
+        "structured-code-review",
+        "systematic-debugging",
+        "test-driven-development"
+      ],
+      "skillsWithoutDescription": [],
+      "addedBytes": 2260
+    }
+  ]
+}

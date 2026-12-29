@@ -1,0 +1,485 @@
+{
+  "summary": {
+    "schema": "kronforge-discovery/1",
+    "tasks": 20,
+    "es": {
+      "top1": 8,
+      "top3": 13,
+      "top5": 14
+    },
+    "en": {
+      "top1": 8,
+      "top3": 13,
+      "top5": 14
+    },
+    "discoveryCost": {
+      "kronforge list": {
+        "bytes": 7962,
+        "tokens": 3388
+      },
+      "llms.txt": {
+        "bytes": 25105,
+        "tokens": 10683
+      },
+      "catalog.json": {
+        "bytes": 154926,
+        "tokens": 65926
+      }
+    }
+  },
+  "rows": [
+    {
+      "accept": [
+        "systematic-debugging"
+      ],
+      "es": {
+        "query": "este test falla a veces y no sé por qué, encuentra el error",
+        "rank": null,
+        "top3": [
+          "completion-and-stop",
+          "test-driven-development"
+        ]
+      },
+      "en": {
+        "query": "this test fails sometimes and I do not know why, find the bug",
+        "rank": 3,
+        "top3": [
+          "rfc",
+          "test-driven-development",
+          "systematic-debugging"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "test-driven-development",
+        "unit-tests"
+      ],
+      "es": {
+        "query": "agrega la función de descuentos escribiendo primero las pruebas",
+        "rank": 1,
+        "top3": [
+          "test-driven-development",
+          "feature-spec",
+          "decision-records"
+        ]
+      },
+      "en": {
+        "query": "add the discount feature writing the tests first",
+        "rank": 2,
+        "top3": [
+          "integration-tests",
+          "unit-tests",
+          "prepare-agents-first"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "safe-refactoring"
+      ],
+      "es": {
+        "query": "esta función tiene 300 líneas, simplifícala sin romper nada",
+        "rank": null,
+        "top3": [
+          "benchmark",
+          "functional-qa",
+          "feature-spec"
+        ]
+      },
+      "en": {
+        "query": "this function has 300 lines, simplify it without breaking anything",
+        "rank": null,
+        "top3": [
+          "functional-qa"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "structured-code-review",
+        "code-quality-review",
+        "pre-merge"
+      ],
+      "es": {
+        "query": "revisa este PR antes de que lo apruebe",
+        "rank": 2,
+        "top3": [
+          "mcp-security",
+          "pre-merge",
+          "owasp-agentic-skills-top-10"
+        ]
+      },
+      "en": {
+        "query": "review this PR before I approve it",
+        "rank": 2,
+        "top3": [
+          "definition-of-done-review",
+          "code-quality-review",
+          "agents-first-documentation-review"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "github-pages-release"
+      ],
+      "es": {
+        "query": "el sitio en GitHub Pages carga sin estilos",
+        "rank": 1,
+        "top3": [
+          "github-pages-release",
+          "skill-trust-boundaries",
+          "untrusted-external-instructions"
+        ]
+      },
+      "en": {
+        "query": "the GitHub Pages site loads without styles",
+        "rank": 1,
+        "top3": [
+          "github-pages-release"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "documentation-audit"
+      ],
+      "es": {
+        "query": "el README tiene enlaces rotos y comandos viejos",
+        "rank": 2,
+        "top3": [
+          "invented-commands",
+          "documentation-audit"
+        ]
+      },
+      "en": {
+        "query": "the README has broken links and old commands",
+        "rank": null,
+        "top3": [
+          "invented-commands"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "security-audit"
+      ],
+      "es": {
+        "query": "busca vulnerabilidades en esta API",
+        "rank": 2,
+        "top3": [
+          "dependency-vulnerability-audit",
+          "security-audit",
+          "consumer-compatibility"
+        ]
+      },
+      "en": {
+        "query": "look for vulnerabilities in this API",
+        "rank": 2,
+        "top3": [
+          "dependency-vulnerability-audit",
+          "security-audit",
+          "consumer-compatibility"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "dependency-vulnerability-audit"
+      ],
+      "es": {
+        "query": "npm audit muestra paquetes vulnerables, qué actualizo",
+        "rank": 1,
+        "top3": [
+          "dependency-vulnerability-audit",
+          "security-audit",
+          "prompt-update"
+        ]
+      },
+      "en": {
+        "query": "npm audit shows vulnerable packages, what should I update",
+        "rank": 1,
+        "top3": [
+          "dependency-vulnerability-audit",
+          "security-audit",
+          "prompt-update"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "docker-image-security-audit"
+      ],
+      "es": {
+        "query": "revisa si mi Dockerfile es seguro",
+        "rank": 1,
+        "top3": [
+          "docker-image-security-audit",
+          "mcp-security",
+          "structured-code-review"
+        ]
+      },
+      "en": {
+        "query": "check whether my Dockerfile is safe",
+        "rank": 1,
+        "top3": [
+          "docker-image-security-audit",
+          "pre-merge",
+          "mcp-security"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "unit-tests"
+      ],
+      "es": {
+        "query": "sube la cobertura del módulo de pagos",
+        "rank": null,
+        "top3": [
+          "integration-tests",
+          "code-quality-review",
+          "safe-refactoring"
+        ]
+      },
+      "en": {
+        "query": "raise the coverage of the payments module",
+        "rank": null,
+        "top3": [
+          "integration-tests",
+          "code-quality-review",
+          "safe-refactoring"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "integration-tests"
+      ],
+      "es": {
+        "query": "prueba el repositorio contra una base de datos real",
+        "rank": 14,
+        "top3": [
+          "unit-tests",
+          "benchmark",
+          "repository-state"
+        ]
+      },
+      "en": {
+        "query": "test the repository against a real database",
+        "rank": null,
+        "top3": [
+          "unit-tests",
+          "repository-state",
+          "external-consumption-validation"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "performance-basic-validation"
+      ],
+      "es": {
+        "query": "el listado de pedidos tarda 8 segundos",
+        "rank": null,
+        "top3": [
+          "token-budget-context-routing"
+        ]
+      },
+      "en": {
+        "query": "the order list takes 8 seconds to load",
+        "rank": null,
+        "top3": []
+      }
+    },
+    {
+      "accept": [
+        "release-readiness-review",
+        "release-readiness"
+      ],
+      "es": {
+        "query": "podemos publicar la versión 2.0 hoy",
+        "rank": 1,
+        "top3": [
+          "release-readiness-review",
+          "vendor-coupled-protocol",
+          "release-readiness"
+        ]
+      },
+      "en": {
+        "query": "can we ship version 2.0 today",
+        "rank": 1,
+        "top3": [
+          "release-readiness-review",
+          "documentation-as-code",
+          "project-memory"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "adr",
+        "decision-records"
+      ],
+      "es": {
+        "query": "documenta por qué elegimos PostgreSQL",
+        "rank": null,
+        "top3": [
+          "protocol-boundaries",
+          "documentation-as-code",
+          "documentation-audit"
+        ]
+      },
+      "en": {
+        "query": "write down why we chose PostgreSQL",
+        "rank": null,
+        "top3": []
+      }
+    },
+    {
+      "accept": [
+        "prepare-agents-first",
+        "design-ai-first-repository",
+        "agents-first-documentation-review"
+      ],
+      "es": {
+        "query": "crea un AGENTS.md para este repositorio",
+        "rank": 1,
+        "top3": [
+          "agents-first-documentation-review",
+          "repository-state",
+          "design-ai-first-repository"
+        ]
+      },
+      "en": {
+        "query": "create an AGENTS.md for this repository",
+        "rank": 1,
+        "top3": [
+          "agents-first-documentation-review",
+          "repository-state",
+          "design-ai-first-repository"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "mcp-security"
+      ],
+      "es": {
+        "query": "voy a conectar un servidor MCP de terceros, qué reviso",
+        "rank": 2,
+        "top3": [
+          "mcp-topology",
+          "mcp-security",
+          "integration-tests"
+        ]
+      },
+      "en": {
+        "query": "I am connecting a third-party MCP server, what should I check",
+        "rank": 1,
+        "top3": [
+          "mcp-security",
+          "mcp-topology",
+          "pre-merge"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "privacy-audit",
+        "compliance-and-privacy-controls"
+      ],
+      "es": {
+        "query": "qué datos personales guarda esta app",
+        "rank": 2,
+        "top3": [
+          "project-constitution",
+          "privacy-audit",
+          "mcp-security"
+        ]
+      },
+      "en": {
+        "query": "what personal data does this app store",
+        "rank": 5,
+        "top3": [
+          "migration-rehearsal",
+          "release-readiness",
+          "design-ai-first-repository"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "migration-rehearsal"
+      ],
+      "es": {
+        "query": "voy a migrar una tabla de 5 millones de filas",
+        "rank": 1,
+        "top3": [
+          "migration-rehearsal",
+          "github-pages-release"
+        ]
+      },
+      "en": {
+        "query": "I am about to migrate a table with 5 million rows",
+        "rank": 1,
+        "top3": [
+          "migration-rehearsal",
+          "github-pages-release"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "work-delegation",
+        "subagent-contract",
+        "delegation-contract",
+        "subagent-systems"
+      ],
+      "es": {
+        "query": "reparte este trabajo entre varios agentes",
+        "rank": 4,
+        "top3": [
+          "multi-agent-collaboration",
+          "agent-cards-and-trust",
+          "repository-state"
+        ]
+      },
+      "en": {
+        "query": "split this work between several agents",
+        "rank": 2,
+        "top3": [
+          "structured-code-review",
+          "work-delegation",
+          "prepare-agents-first"
+        ]
+      }
+    },
+    {
+      "accept": [
+        "owasp-agentic-skills-top-10",
+        "skill-trust-boundaries",
+        "untrusted-external-instructions"
+      ],
+      "es": {
+        "query": "encontré una skill en internet, es seguro instalarla",
+        "rank": 1,
+        "top3": [
+          "skill-trust-boundaries",
+          "agent-skills-conformance",
+          "safe-refactoring"
+        ]
+      },
+      "en": {
+        "query": "I found a skill online, is it safe to install",
+        "rank": 1,
+        "top3": [
+          "skill-trust-boundaries",
+          "agent-skills-conformance",
+          "least-privilege-skill-tools"
+        ]
+      }
+    }
+  ]
+}

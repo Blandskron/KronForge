@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import {existsSync} from 'node:fs';
 import {writeFile} from 'node:fs/promises';
+import path from 'node:path';
 import {
     applyInstall,
     applyUninstall,
@@ -84,8 +86,10 @@ Uso — Operación sobre repositorios:
   kronforge rollback [dir] [--dry-run] [--json]
   kronforge repair [dir] [--dry-run] [--force] [--json] Restaura archivos gestionados ausentes sin pisar deriva
   kronforge doctor [dir] [--json]                      Verifica integridad del lock y deriva local
-  kronforge memory init|save|search|checkpoint [dir]   Gestiona memoria persistente y checkpoints en Markdown
-  kronforge learn record|list|promote [dir]            Aprendizaje auditable en cuarentena (requiere --approve)
+  kronforge memory save --title <t> --content <c> [--evidence <e>]   Guarda una nota sin pisar otras
+  kronforge memory search <texto> [--dir <dir>]        Busca notas que contengan todas las palabras
+  kronforge memory checkpoint [--label <l>] [--status VERIFIED --evidence <e>]
+  kronforge learn record|list|promote <id> --approve [--approved-by <nombre>] [--dir <dir>]
   kronforge validate [dir] [--json]                    Valida gobernanza, secretos, skills y lock SHA-256
   kronforge score [dir] [--json]                       Calcula el Engineering Score universal (0-100)
   kronforge audit [dir] [--json]                       Ejecuta auditoría integral con evidencia AFP-004
@@ -307,7 +311,8 @@ try {
         } else {
             console.log(`KronForge Engineering Score — ${report.repository}: ${report.total}/100 · Nivel ${report.grade} (${report.verdict})`);
             for (const dim of report.dimensions) {
-                console.log(`  ${String(dim.score).padStart(2, ' ')}/${dim.max}  ${dim.name}`);
+                const missing = dim.criteria.filter((item) => !item.passed).map((item) => item.label);
+                console.log(`  ${String(dim.score).padStart(2, ' ')}/${dim.max}  ${dim.name}${missing.length ? ` · falta: ${missing.join('; ')}` : ''}`);
             }
         }
         if (report.verdict === 'FAIL') process.exitCode = 1;
@@ -389,21 +394,29 @@ try {
             const res = await saveMemoryEntry(dir, {
                 title: readFlag('--title'),
                 content: readFlag('--content'),
+                evidence: readFlag('--evidence'),
                 tags: tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : []
             });
             if (asJson) console.log(JSON.stringify(res, null, 2));
             else console.log(`Nota guardada: ${res.path}`);
         } else if (sub === 'search') {
-            const res = await searchMemory(dir, readFlag('--query') || positionals[2] || '');
+            // `search <texto>` busca en la carpeta actual; `search <carpeta> <texto>` sigue funcionando.
+            const words = positionals.slice(1);
+            const folder = !readFlag('--dir') && words.length && existsSync(path.join(words[0], '.kronforge', 'memory')) ? words.shift() : null;
+            const query = readFlag('--query') || words.join(' ');
+            const res = await searchMemory(readFlag('--dir') || folder || process.cwd(), query);
             if (asJson) console.log(JSON.stringify(res, null, 2));
+            else if (!res.matches.length) console.error(query ? `Ninguna nota de memoria contiene: ${query}` : 'No hay notas de memoria.');
             else for (const m of res.matches) console.log(`${m.path}\t${m.preview}`);
         } else if (sub === 'checkpoint') {
             const res = await createCheckpoint(dir, {
                 label: readFlag('--label') || 'checkpoint',
-                notes: readFlag('--notes') || ''
+                notes: readFlag('--notes') || '',
+                status: readFlag('--status')?.toUpperCase(),
+                evidence: readFlag('--evidence')
             });
             if (asJson) console.log(JSON.stringify(res, null, 2));
-            else console.log(`Checkpoint creado: ${res.path} (SHA-256: ${res.sha256})`);
+            else console.log(`Checkpoint creado: ${res.path} · ${res.status === 'VERIFIED' ? 'verificado con evidencia' : 'sin verificar'} (SHA-256: ${res.sha256})`);
         } else {
             console.error('Uso: kronforge memory init|save|search|checkpoint [dir] [--json]');
             process.exitCode = 1;
@@ -425,9 +438,9 @@ try {
             else for (const c of res.candidates) console.log(`${c.id}\t[${c.status}]\t${c.title}`);
         } else if (sub === 'promote') {
             const id = positionals[1];
-            const res = await promoteLearningCandidate(dir, id, {approved: hasFlag('--approve')});
+            const res = await promoteLearningCandidate(dir, id, {approved: hasFlag('--approve'), approvedBy: readFlag('--approved-by')});
             if (asJson) console.log(JSON.stringify(res, null, 2));
-            else console.log(`Aprendizaje promovido tras aprobación humana: ${res.memoryPath}`);
+            else console.log(`Aprendizaje promovido: ${res.memoryPath} · ${res.candidate.approvedBy ? `revisado por ${res.candidate.approvedBy}` : 'sin constancia de quién lo revisó (--approved-by <nombre>)'}`);
         } else {
             console.error('Uso: kronforge learn record|list|promote [id] [--dir <dir>] [--approve] [--json]');
             process.exitCode = 1;

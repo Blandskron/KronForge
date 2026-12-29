@@ -211,7 +211,7 @@ const probes = {
         await api.recordLearningCandidate(d, {title: 't', lesson: 'l'});
         const id = (await api.listLearningCandidates(d)).candidates[0].id;
         const r = cli('learn', 'promote', id, '--dir', d, '--approve');
-        const f = (await tree(d)).find((x) => /leccion-aprobada/.test(x));
+        const f = (await tree(d)).find((x) => /-leccion/.test(x));
         return {exitNonInteractive: r.status, note: (await read(d, f)).match(/Promovido.*/)?.[0]};
     },
     async p20_memory_search_positional(d) {
@@ -268,3 +268,10 @@ if (opt('--out')) { await mkdir(opt('--out'), {recursive: true}); await writeFil
 for (const r of rows) console.log(`${r.resolved ? '✓' : '✗'} ${r.probe.slice(0, 3)} ${r.goal}`);
 if (args.includes('--verbose')) console.log(JSON.stringify(rows.map((r) => ({[r.probe]: r.observed})), null, 1));
 console.log(`\n${summary.resolved} de ${summary.probes} resueltas`);
+// Con --check falla si reaparece una falla corregida, o si la pendiente ya se resolvió y hay que quitarla de aquí.
+const PENDING = ['p21'];
+if (args.includes('--check')) {
+    const wrong = rows.filter((r) => r.resolved === PENDING.includes(r.probe.slice(0, 3)));
+    for (const r of wrong) console.error(`${r.probe}: ${r.resolved ? 'ya está resuelta; quítala de PENDING' : 'volvió a fallar'} ${JSON.stringify(r.observed)}`);
+    if (wrong.length) process.exitCode = 1;
+}
