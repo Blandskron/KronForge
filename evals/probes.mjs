@@ -139,7 +139,8 @@ const probes = {
     async p10_detect_monorepo(d) {
         await put(d, {'README.md': '# m', 'backend/pyproject.toml': '[tool.pytest.ini_options]\n', 'frontend/package.json': '{"name":"f","scripts":{"test":"vitest"}}'});
         const r = await api.detectRepository(d);
-        return {languages: r.languages, commands: r.commands};
+        // Cada comando con la carpeta desde la que funciona.
+        return {languages: r.languages, commands: r.commands, packages: Object.fromEntries((r.packages || []).map((x) => [x.path, x.commands.test]))};
     },
     async p11_detect_uv(d) {
         await put(d, {'pyproject.toml': '[project]\nname="x"\n[tool.pytest.ini_options]\n[tool.ruff]\n', 'uv.lock': ''});
@@ -238,7 +239,7 @@ const EXPECTED = {
     p07_checkpoint_claims_verified: ['un checkpoint sin evidencia no dice VERIFIED', (r) => r.statusWithoutAnyEvidence !== 'VERIFIED'],
     p08_secret_detection: ['detecta al menos 12 de 14 secretos sintéticos', (r) => Number(r.recall.split('/')[0]) >= 12],
     p09_scan_cap_silent: ['si no lee todo, lo informa', (r) => r.scanned >= r.total || r.reportsTruncation],
-    p10_detect_monorepo: ['detecta comandos en un monorepo', (r) => Object.keys(r.commands).length > 0],
+    p10_detect_monorepo: ['detecta los comandos de cada parte de un monorepo', (r) => r.packages.backend === 'pytest' && r.packages.frontend === 'npm test'],
     p11_detect_uv: ['usa uv run en proyectos uv', (r) => r.commands.test === 'uv run pytest'],
     p12_score_gaming_empty_shell: ['un repositorio vacío no aprueba', (r) => r.total < 50],
     p13_skill_eval_accepts_garbage: ['un skill sin contenido no aprueba', (r) => !(r.passed ?? r.pass ?? r.status === 'PASS') && (r.score ?? 0) < 60],

@@ -37,6 +37,25 @@ function renderIndex({skills = [], guides = []}) {
     return `${skillsLine}Guías, en \`.kronforge/packs/\`. Abre solo la que corresponda a tu tarea:\n\n${guides.map(({file, useCase}) => `- ${useCase}: \`${file}\``).join('\n')}`;
 }
 
+// Separa lo que solo se dedujo de los manifiestos de lo que alguien ejecutó.
+function renderCommands({commands = {}, packages = [], commandRuns = []}) {
+    const describe = (location, name, command) => {
+        const run = commandRuns.find((item) => item.path === location && item.name === name);
+        const where = run && `el ${run.at}${run.commit ? ` en \`${run.commit}\`` : ''}`;
+        const status = !run ? '' : run.ok ? ` (ejecutado con éxito ${where})` : ` (falló ${where}, código ${run.exitCode})`;
+        return `**${name}** \`${command}\`${status}`;
+    };
+    const lines = Object.entries(commands).map(([name, command]) => `- ${describe('.', name, command)}`);
+    const groups = new Map();
+    for (const item of packages) {
+        const text = Object.entries(item.commands).map(([name, command]) => describe(item.path, name, command)).join(', ');
+        groups.set(text, [...(groups.get(text) || []), `\`${item.path}/\``]);
+    }
+    for (const [text, folders] of groups) lines.push(`- Desde ${folders.join(', ')}: ${text}`);
+    if (!lines.length) return 'No se detectó ningún comando. Documenta fuera de este bloque los que existan de verdad.';
+    return `Detectados en los archivos del proyecto. Solo se ejecutaron los que indican un resultado; prueba los demás antes de confiar en ellos.\n\n${lines.join('\n')}`;
+}
+
 // Para un AGENTS.md que ya existía: solo el índice, sin repetir ni contradecir lo que escribió el equipo.
 export function renderAgentsIndex(installed) {
     return `## Cuándo usar lo instalado por KronForge\n\n${renderIndex(installed)}\n`;
@@ -45,11 +64,6 @@ export function renderAgentsIndex(installed) {
 export function renderAgentsMarkdown(detection, profileId, installed = {}) {
     const detectedLanguages = detection.languages.length ? detection.languages.join(', ') : 'No detectado automáticamente';
     const detectedManagers = detection.packageManagers.length ? detection.packageManagers.join(', ') : 'No detectado automáticamente';
-    const commandLines = Object.entries(detection.commands || {});
-    const commandsSection = commandLines.length
-        ? commandLines.map(([name, cmd]) => `- **${name}:** \`${cmd}\``).join('\n')
-        : '- Ningún comando verificado automáticamente todavía. Documenta solo comandos reales existentes en este repositorio.';
-
     return `# AGENTS.md — ${detection.name}
 
 > Contexto generado por KronForge (perfil \`${profileId}\`). Escribe las reglas del equipo fuera de este bloque: si algo se contradice, vale lo de fuera.
@@ -61,9 +75,9 @@ export function renderAgentsMarkdown(detection, profileId, installed = {}) {
 - **Git:** ${detection.isGitRepo ? 'sí' : 'no detectado'}
 - **CI:** ${detection.ci.githubActions ? 'GitHub Actions' : detection.ci.gitlabCi ? 'GitLab CI' : 'no detectado'}
 
-## Comandos verificados
+## Comandos
 
-${commandsSection}
+${renderCommands(detection)}
 
 ## Cuándo usar lo instalado
 

@@ -49,7 +49,7 @@ Las cuatro primeras tareas son las que más cambian el resultado. Sin ellas, lo 
 | 3.6-2 | Instalar cada skill en `.agents/skills/<nombre>/` y, con Claude Code, también en `.claude/skills/<nombre>/`, con sus recursos y enlaces | p01 | hecho |
 | 3.6-3 | `CLAUDE.md` con `@AGENTS.md`. En `AGENTS.md`, un índice corto de lo instalado y cuándo usarlo. Retirar `.codex/AGENTS.md` y las lecturas obligatorias de Cursor | p02, p03, p16 | hecho |
 | 3.6-4 | Escribir solo dentro de un bloque marcado. Un archivo previo no impide instalar, y `uninstall` y `rollback` dejan el repositorio como estaba | p04, p05, p15; la p17 quedó resuelta con la 3.6-3 | hecho |
-| 3.6-5 | Detectar `uv` y monorepos, y distinguir un comando detectado de uno ejecutado con éxito | p10, p11 | pendiente |
+| 3.6-5 | Detectar `uv` y monorepos, y distinguir un comando detectado de uno ejecutado con éxito | p10, p11 | hecho |
 | 3.6-6 | Secretos: más formatos, `.env` y archivos sin extensión, aviso cuando no se lee todo y sin alarmas por datos de prueba | p08, p09 | pendiente |
 | 3.6-7 | Memoria sin sobrescrituras, checkpoints sin verificar por defecto, aprobación humana solo si la hubo, informe con commit y huella estable, y presupuesto de contexto con la densidad medida | p06, p07, p18, p19, p20 | pendiente |
 | 3.6-8 | El puntaje deja de premiar archivos vacíos y la instalación de KronForge, y revisa los skills de las carpetas nativas | p12, p13, p14 | pendiente |
@@ -63,6 +63,8 @@ La 3.6-2 también está hecha y sin publicar. Claude Code recibe con su descripc
 La 3.6-3 está hecha y sin publicar. Claude Code recibe `AGENTS.md` con el índice de lo instalado en los tres perfiles; antes, en ninguno. El contexto que añade KronForge a cada sesión, con los skills, va de 3.482 bytes en `startup` a 5.766 en `enterprise`.
 
 La 3.6-4 está hecha y sin publicar, con el contrato de [ADR-0014](adr/ADR-0014-managed-block.md). Se ensayó en copias de los otros 10 repositorios Kron: `init` solo agrega 18 líneas al `AGENTS.md` de cada uno, y tanto `rollback` como `uninstall` lo devuelven byte a byte. `uninstall` conserva `.kronforge/history/` para poder deshacerlo.
+
+La 3.6-5 está hecha y sin publicar. `ecosystem` encuentra el comando de pruebas en los 11 repositorios Kron, frente a 4 con la 3.5.0. En 10 coincide con lo que documentan su CI o sus guías; en KronLearn, el `npm test` de la raíz existe pero no está documentado. Es una comparación de textos: esas pruebas no se ejecutaron. Para eso está `kronforge detect --run`.
 
 **Termina cuando:**
 

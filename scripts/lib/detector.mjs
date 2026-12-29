@@ -21,7 +21,7 @@ async function isDir(target) {
 
 async function readJsonSafe(target) {
     try {
-        return JSON.parse(await readFile(target, 'utf8'));
+        return JSON.parse((await readFile(target, 'utf8')).replace(/^\uFEFF/, ''));
     } catch {
         return null;
     }
@@ -35,36 +35,33 @@ async function readTextSafe(target) {
     }
 }
 
-export async function detectRepository(targetDir = process.cwd()) {
-    const root = path.resolve(targetDir);
-    const rootEntries = await readdir(root).catch(() => []);
-    const entrySet = new Set(rootEntries);
+const SCRIPT_KEYS = ['test', 'test:ci', 'lint', 'build', 'dev', 'start', 'validate', 'quality', 'typecheck'];
+const LOCKFILES = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
 
-    const languages = new Set();
-    const frameworks = new Set();
-    const packageManagers = new Set();
+async function detectJavaScript(dir, entries, parent) {
+    const pkg = await readJsonSafe(path.join(dir, 'package.json'));
+    if (!pkg) return null;
+    const deps = {...pkg.dependencies, ...pkg.devDependencies};
+    const manager = /^(npm|pnpm|yarn|bun)@/.exec(pkg.packageManager)?.[1]
+        || LOCKFILES.find(([file]) => entries.has(file))?.[1]
+        || (parent?.workspace && parent.manager)
+        || 'npm';
     const commands = {};
-
-    const pkg = await readJsonSafe(path.join(root, 'package.json'));
-    if (pkg) {
-        languages.add('javascript');
-        if (entrySet.has('tsconfig.json') || pkg.devDependencies?.typescript || pkg.dependencies?.typescript) {
-            languages.add('typescript');
-        }
-        if (entrySet.has('pnpm-lock.yaml')) packageManagers.add('pnpm');
-        else if (entrySet.has('yarn.lock')) packageManagers.add('yarn');
-        else if (entrySet.has('bun.lockb') || entrySet.has('bun.lock')) packageManagers.add('bun');
-        else packageManagers.add('npm');
-
-        const runner = packageManagers.has('pnpm') ? 'pnpm' : packageManagers.has('yarn') ? 'yarn' : packageManagers.has('bun') ? 'bun' : 'npm';
-        const scripts = pkg.scripts || {};
-        for (const key of ['test', 'lint', 'build', 'dev', 'start', 'validate', 'quality', 'typecheck']) {
-            if (scripts[key]) {
-                commands[key] = runner === 'npm' && key !== 'test' ? `npm run ${key}` : `${runner} ${key}`;
-            }
-        }
-        const allDeps = {...pkg.dependencies, ...pkg.devDependencies};
-        for (const [dep, label] of [
+    for (const key of SCRIPT_KEYS) {
+        const script = pkg.scripts?.[key];
+        // `npm init` deja un script de pruebas que solo falla.
+        if (!script || /no test specified/.test(script)) continue;
+        // `bun test` es el ejecutor propio de Bun, no el script del proyecto.
+        const direct = manager === 'npm' ? key === 'test' : manager !== 'bun';
+        commands[key] = direct ? `${manager} ${key}` : `${manager} run ${key}`;
+    }
+    return {
+        kind: 'javascript',
+        manager,
+        name: pkg.name,
+        workspace: Boolean(pkg.workspaces) || entries.has('pnpm-workspace.yaml'),
+        languages: entries.has('tsconfig.json') || deps.typescript ? ['javascript', 'typescript'] : ['javascript'],
+        frameworks: [
             ['next', 'nextjs'],
             ['react', 'react'],
             ['vue', 'vue'],
@@ -73,66 +70,137 @@ export async function detectRepository(targetDir = process.cwd()) {
             ['express', 'express'],
             ['fastify', 'fastify'],
             ['@nestjs/core', 'nestjs']
-        ]) {
-            if (allDeps[dep]) frameworks.add(label);
-        }
+        ].filter(([dep]) => deps[dep]).map(([, label]) => label),
+        commands
+    };
+}
+
+// Sin pytest declarado, las propias pruebas dicen con qué se ejecutan.
+async function pythonTestImports(dir) {
+    const files = (await readdir(path.join(dir, 'tests')).catch(() => [])).filter((file) => /^test_.*\.py$/.test(file)).slice(0, 50);
+    const texts = await Promise.all(files.map((file) => readTextSafe(path.join(dir, 'tests', file))));
+    if (texts.some((text) => /^\s*(?:import|from) pytest\b/m.test(text || ''))) return 'pytest';
+    return texts.some((text) => /\bunittest\b/.test(text || '') && /TestCase\b/.test(text)) ? 'python -m unittest discover -s tests' : null;
+}
+
+async function detectPython(dir, entries, parent) {
+    if (!['pyproject.toml', 'requirements.txt', 'setup.py'].some((file) => entries.has(file))) return null;
+    const pyproject = await readTextSafe(path.join(dir, 'pyproject.toml')) || '';
+    const requirements = (await Promise.all([...entries].filter((file) => /^requirements.*\.txt$/.test(file))
+        .map((file) => readTextSafe(path.join(dir, file))))).join('\n');
+    // `[tool.pytest]` solo configura: no dice que pytest esté instalado ni que las pruebas lo usen.
+    const configuresPytest = pyproject.includes('[tool.pytest');
+    const declares = (tool) => pyproject.replace(/^\[tool\.pytest.*$/gm, '').includes(tool) || new RegExp(`^${tool}\\b`, 'm').test(requirements);
+
+    const manager = entries.has('uv.lock') || /^\[tool\.uv[.\]]/m.test(pyproject) || (parent?.workspace && parent.manager === 'uv') ? 'uv'
+        : entries.has('poetry.lock') || pyproject.includes('[tool.poetry]') ? 'poetry' : 'pip';
+    const run = manager === 'pip' ? '' : `${manager} run `;
+    const test = declares('pytest') || entries.has('pytest.ini') ? 'pytest'
+        : entries.has('manage.py') && !configuresPytest ? 'python manage.py test'
+            : await pythonTestImports(dir) || (configuresPytest ? 'pytest' : null);
+    const commands = {};
+    if (test) commands.test = run + test;
+    if (declares('ruff') || entries.has('ruff.toml') || entries.has('.ruff.toml')) commands.lint = `${run}ruff check .`;
+    return {
+        kind: 'python',
+        manager,
+        workspace: pyproject.includes('[tool.uv.workspace]'),
+        languages: ['python'],
+        frameworks: entries.has('manage.py') ? ['django'] : [],
+        commands
+    };
+}
+
+function detectCompiled(entries) {
+    const found = [];
+    const add = (kind, manager, commands) => found.push({kind, manager, workspace: true, languages: [kind], frameworks: [], commands});
+    if (entries.has('go.mod')) add('go', 'go', {test: 'go test ./...', build: 'go build ./...'});
+    if (entries.has('Cargo.toml')) add('rust', 'cargo', {test: 'cargo test', build: 'cargo build'});
+    if (entries.has('pom.xml')) add('java', 'maven', {test: 'mvn test'});
+    else if (entries.has('build.gradle') || entries.has('build.gradle.kts')) add('java', 'gradle', {test: './gradlew test'});
+    if ([...entries].some((entry) => entry.endsWith('.csproj') || entry.endsWith('.sln'))) {
+        add('csharp', 'dotnet', {test: 'dotnet test', build: 'dotnet build'});
+    }
+    if (entries.has('composer.json')) add('php', 'composer', {});
+    if (entries.has('Gemfile')) add('ruby', 'bundler', {});
+    return found;
+}
+
+const unique = (values) => [...new Set(values)];
+
+// Proyectos de una carpeta, uno por lenguaje. `parents` son los de las carpetas que la contienen.
+async function detectProjects(dir, entries, parents = new Map()) {
+    return [
+        await detectJavaScript(dir, entries, parents.get('javascript')),
+        await detectPython(dir, entries, parents.get('python')),
+        ...detectCompiled(entries)
+    ].filter(Boolean);
+}
+
+// Si dos lenguajes ofrecen el mismo comando, vale el del primero.
+function mergeCommands(projects) {
+    const merged = Object.assign({}, ...projects.map((project) => project.commands).reverse());
+    return Object.fromEntries(SCRIPT_KEYS.filter((key) => merged[key]).map((key) => [key, merged[key]]));
+}
+
+const MAX_DEPTH = 3;
+const NOT_COMPONENTS = new Set([
+    'node_modules', 'vendor', 'third_party', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', 'site-packages',
+    'examples', 'example', 'samples', 'fixtures', 'templates', 'tests', 'test', '__tests__'
+]);
+
+// Busca componentes con su propio manifiesto. No entra en dependencias, ejemplos, entornos virtuales ni otros repositorios.
+async function findPackages(root, rootProjects) {
+    const languages = [];
+    const frameworks = [];
+    const managers = [];
+    const packages = [];
+
+    async function visit(dir, depth, parents) {
+        const children = await readdir(dir, {withFileTypes: true}).catch(() => []);
+        await Promise.all(children.map(async (child) => {
+            if (!child.isDirectory() || child.name.startsWith('.') || NOT_COMPONENTS.has(child.name)) return;
+            const target = path.join(dir, child.name);
+            const entries = new Set(await readdir(target).catch(() => []));
+            if (entries.has('.git') || entries.has('pyvenv.cfg')) return;
+
+            // Un comando de pruebas en la raíz de un workspace ya cubre a sus miembros.
+            const projects = (await detectProjects(target, entries, parents))
+                .filter(({kind}) => !(parents.get(kind)?.workspace && parents.get(kind).commands.test));
+            const commands = mergeCommands(projects);
+            languages.push(...projects.flatMap((project) => project.languages));
+            frameworks.push(...projects.flatMap((project) => project.frameworks));
+            managers.push(...projects.map((project) => project.manager));
+            if (Object.keys(commands).length) {
+                packages.push({
+                    path: path.relative(root, target).replace(/\\/g, '/'),
+                    languages: unique(projects.flatMap((project) => project.languages)),
+                    packageManagers: unique(projects.map((project) => project.manager)),
+                    commands
+                });
+            }
+            if (depth < MAX_DEPTH) await visit(target, depth + 1, new Map([...parents, ...projects.map((project) => [project.kind, project])]));
+        }));
     }
 
-    if (entrySet.has('pyproject.toml') || entrySet.has('requirements.txt') || entrySet.has('setup.py')) {
-        languages.add('python');
-        if (entrySet.has('uv.lock')) packageManagers.add('uv');
-        else if (entrySet.has('poetry.lock')) packageManagers.add('poetry');
-        else packageManagers.add('pip');
-        const pyproject = await readTextSafe(path.join(root, 'pyproject.toml'));
-        if (pyproject?.includes('pytest') || entrySet.has('pytest.ini')) {
-            commands.test = commands.test || 'pytest';
-        }
-        if (pyproject?.includes('ruff')) {
-            commands.lint = commands.lint || 'ruff check .';
-        }
-    }
+    await visit(root, 1, new Map(rootProjects.map((project) => [project.kind, project])));
+    packages.sort((left, right) => left.path < right.path ? -1 : 1);
+    return {languages: languages.sort(), frameworks: frameworks.sort(), managers: managers.sort(), packages};
+}
 
-    if (entrySet.has('go.mod')) {
-        languages.add('go');
-        packageManagers.add('go');
-        commands.test = commands.test || 'go test ./...';
-        commands.build = commands.build || 'go build ./...';
-    }
+// Los comandos se deducen de los manifiestos: nadie los ejecutó. `commandRuns` trae los que sí, con `detect --run`.
+export async function detectRepository(targetDir = process.cwd()) {
+    const root = path.resolve(targetDir);
+    const rootEntries = await readdir(root).catch(() => []);
+    const entrySet = new Set(rootEntries);
 
-    if (entrySet.has('Cargo.toml')) {
-        languages.add('rust');
-        packageManagers.add('cargo');
-        commands.test = commands.test || 'cargo test';
-        commands.build = commands.build || 'cargo build';
-    }
-
-    if (entrySet.has('pom.xml') || entrySet.has('build.gradle') || entrySet.has('build.gradle.kts')) {
-        languages.add('java');
-        if (entrySet.has('pom.xml')) {
-            packageManagers.add('maven');
-            commands.test = commands.test || 'mvn test';
-        } else {
-            packageManagers.add('gradle');
-            commands.test = commands.test || './gradlew test';
-        }
-    }
-
-    if (rootEntries.some((entry) => entry.endsWith('.csproj') || entry.endsWith('.sln'))) {
-        languages.add('csharp');
-        packageManagers.add('dotnet');
-        commands.test = commands.test || 'dotnet test';
-        commands.build = commands.build || 'dotnet build';
-    }
-
-    if (entrySet.has('composer.json')) {
-        languages.add('php');
-        packageManagers.add('composer');
-    }
-
-    if (entrySet.has('Gemfile')) {
-        languages.add('ruby');
-        packageManagers.add('bundler');
-    }
+    const projects = await detectProjects(root, entrySet);
+    const nested = await findPackages(root, projects);
+    const commands = mergeCommands(projects);
+    const {packages} = nested;
+    const languages = unique([...projects.flatMap((project) => project.languages), ...nested.languages]);
+    const frameworks = unique([...projects.flatMap((project) => project.frameworks), ...nested.frameworks]);
+    const packageManagers = unique([...projects.map((project) => project.manager), ...nested.managers]);
 
     const hasDocker = entrySet.has('Dockerfile') || entrySet.has('docker-compose.yml') || entrySet.has('compose.yml');
     const isGitRepo = await fileExists(path.join(root, '.git'));
@@ -157,6 +225,8 @@ export async function detectRepository(targetDir = process.cwd()) {
     }
 
     const kronforgeLock = await readJsonSafe(path.join(root, '.kronforge', 'lock.json'));
+    const commandOf = (run) => (run.path === '.' ? commands : packages.find((item) => item.path === run.path)?.commands)?.[run.name];
+    const commandRuns = (kronforgeLock?.commandRuns || []).filter((run) => commandOf(run) === run.command);
     const kronforgePreview = await fileExists(path.join(root, '.kronforge-preview', 'current.json'));
 
     const signals = {
@@ -165,7 +235,7 @@ export async function detectRepository(targetDir = process.cwd()) {
         securityPolicy: entrySet.has('SECURITY.md'),
         contributing: entrySet.has('CONTRIBUTING.md'),
         changelog: entrySet.has('CHANGELOG.md') || await fileExists(path.join(root, 'docs', 'CHANGELOG.md')),
-        testsDir: entrySet.has('tests') || entrySet.has('test') || entrySet.has('__tests__') || Boolean(commands.test),
+        testsDir: entrySet.has('tests') || entrySet.has('test') || entrySet.has('__tests__') || Boolean(commands.test) || packages.some((item) => item.commands.test),
         ci: hasGitHubActions || hasGitLabCi,
         docker: hasDocker
     };
@@ -179,19 +249,21 @@ export async function detectRepository(targetDir = process.cwd()) {
 
     const recommendedPacks = ['agents-first', 'testing'];
     if (signals.ci || isGitRepo) recommendedPacks.push('gitflow');
-    if (signals.docker || signals.securityPolicy || languages.size > 0) recommendedPacks.push('security');
+    if (signals.docker || signals.securityPolicy || languages.length > 0) recommendedPacks.push('security');
     if (recommendedProfile === 'enterprise') {
         recommendedPacks.push('architecture', 'spec-driven', 'data-privacy');
     }
 
     return {
         root,
-        name: pkg?.name || path.basename(root),
+        name: projects.find((project) => project.name)?.name || path.basename(root),
         isGitRepo,
-        languages: [...languages],
-        frameworks: [...frameworks],
-        packageManagers: [...packageManagers],
+        languages,
+        frameworks,
+        packageManagers,
         commands,
+        packages,
+        commandRuns,
         ci: {
             githubActions: hasGitHubActions,
             gitlabCi: hasGitLabCi

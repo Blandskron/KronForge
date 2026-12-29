@@ -11,6 +11,7 @@ import {
     applyUninstall,
     detectRepository,
     rollbackInstall,
+    runDetectedCommands,
     runDoctor
 } from '../scripts/api.mjs';
 import {frontMatterProblems} from '../scripts/lib/front-matter.mjs';
@@ -55,6 +56,98 @@ test('detectRepository identifica stacks Node/TS, Python y Go sin inventar coman
         assert.ok(report.languages.includes('go'));
         assert.equal(report.commands.test, 'pytest');
         assert.equal(report.commands.lint, 'ruff check .');
+    });
+});
+
+// Crea los archivos en un repositorio temporal y devuelve lo que detecta KronForge.
+const detectIn = (files) => withTempRepo(async (dir) => {
+    for (const [target, content] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(dir, target)), {recursive: true});
+        await writeFile(path.join(dir, target), content);
+    }
+    return detectRepository(dir);
+});
+
+test('detecta el comando de pruebas según el gestor y el ejecutor reales', async () => {
+    const pytest = '[tool.pytest.ini_options]\n';
+    const js = (extra = {}) => JSON.stringify({scripts: {test: 'x', lint: 'x'}, ...extra});
+    const cases = [
+        ['uv por lockfile', {'pyproject.toml': `${pytest}[tool.ruff]\n`, 'uv.lock': ''}, {test: 'uv run pytest', lint: 'uv run ruff check .'}],
+        ['uv por configuración', {'pyproject.toml': `${pytest}[tool.uv]\n`}, {test: 'uv run pytest'}],
+        ['Poetry', {'pyproject.toml': `[tool.poetry]\n${pytest}`}, {test: 'poetry run pytest'}],
+        ['Django', {'requirements.txt': 'django\n', 'manage.py': ''}, {test: 'python manage.py test'}],
+        ['Django con uv', {'pyproject.toml': '', 'uv.lock': '', 'manage.py': ''}, {test: 'uv run python manage.py test'}],
+        ['pytest en requirements-dev', {'requirements.txt': '', 'requirements-dev.txt': 'pytest==9\n'}, {test: 'pytest'}],
+        ['unittest aunque se configure pytest', {'pyproject.toml': pytest, 'tests/test_a.py': 'import unittest\nclass A(unittest.TestCase): pass\n'}, {test: 'python -m unittest discover -s tests'}],
+        ['Python sin pruebas', {'requirements.txt': 'flask\n'}, {}],
+        ['pnpm por packageManager', {'package.json': js({packageManager: 'pnpm@10.0.0'})}, {test: 'pnpm test', lint: 'pnpm lint'}],
+        ['Bun usa el script', {'package.json': js(), 'bun.lock': ''}, {test: 'bun run test', lint: 'bun run lint'}],
+        ['script de relleno de npm y BOM', {'package.json': `\uFEFF${JSON.stringify({scripts: {test: 'echo "Error: no test specified" && exit 1', build: 'x'}})}`}, {build: 'npm run build'}]
+    ];
+    for (const [name, files, expected] of cases) assert.deepEqual((await detectIn(files)).commands, expected, name);
+});
+
+test('en un monorepo detecta cada componente con su carpeta y omite lo que no lo es', async () => {
+    const js = '{"scripts":{"test":"x"}}';
+    const report = await detectIn({
+        'README.md': '# m',
+        'backend/api/pyproject.toml': '[project]\ndependencies = ["pytest"]\n',
+        'backend/api/uv.lock': '',
+        'frontend/package.json': js,
+        'node_modules/x/package.json': js,
+        'frontend/node_modules/x/package.json': js,
+        'examples/demo/package.json': js,
+        'entorno/pyvenv.cfg': '',
+        'entorno/lib/package.json': js,
+        'otro-repo/.git/HEAD': '',
+        'otro-repo/package.json': js,
+        '.oculta/package.json': js
+    });
+    assert.deepEqual(report.commands, {});
+    assert.deepEqual(report.packages, [
+        {path: 'backend/api', languages: ['python'], packageManagers: ['uv'], commands: {test: 'uv run pytest'}},
+        {path: 'frontend', languages: ['javascript'], packageManagers: ['npm'], commands: {test: 'npm test'}}
+    ]);
+    assert.deepEqual(report.languages, ['javascript', 'python']);
+    assert.equal(report.signals.testsDir, true);
+
+    // Las pruebas de la raíz de un workspace ya cubren a sus miembros; sin ellas, cada uno usa el gestor de la raíz.
+    const workspace = (root) => detectIn({'package.json': root, 'pnpm-workspace.yaml': '', 'pnpm-lock.yaml': '', 'packages/a/package.json': js});
+    assert.deepEqual((await workspace(js)).packages, []);
+    assert.deepEqual((await workspace('{}')).packages.map((item) => item.commands), [{test: 'pnpm test'}]);
+});
+
+test('AGENTS.md solo da por ejecutado lo que se ejecutó, y deja de hacerlo si el comando cambia', async () => {
+    await withTempRepo(async (dir) => {
+        const agents = async () => {
+            await applyInstall(dir, {update: true});
+            return readFile(path.join(dir, 'AGENTS.md'), 'utf8');
+        };
+        const manifest = (scripts) => writeFile(path.join(dir, 'package.json'), JSON.stringify({scripts}));
+        await manifest({test: 'node -e ""', lint: 'node -e "process.exit(3)"', build: 'node -e ""'});
+        await mkdir(path.join(dir, 'web'));
+        await writeFile(path.join(dir, 'web/package.json'), '{"scripts":{"test":"node -e \\"\\""}}');
+        await applyInstall(dir, {init: true, profile: 'startup'});
+        const before = await agents();
+        assert.match(before, /- \*\*test\*\* `npm test`\n/);
+        assert.match(before, /- Desde `web\/`: \*\*test\*\* `npm test`\n/);
+        assert.doesNotMatch(before, /ejecutado con éxito|verificad/i);
+
+        assert.deepEqual((await runDetectedCommands(dir, {names: ['test'], dryRun: true})).runs.map((run) => run.path), ['.', 'web']);
+        assert.equal(await agents(), before, 'dry-run no anota nada');
+        await assert.rejects(runDetectedCommands(dir, {names: ['dev']}), /No se admite: dev/);
+
+        const {runs, recorded} = await runDetectedCommands(dir, {names: ['test', 'lint']});
+        assert.equal(recorded, true);
+        assert.deepEqual(runs.map((run) => [run.path, run.name, run.ok]), [['.', 'test', true], ['.', 'lint', false], ['web', 'test', true]]);
+        const after = await agents();
+        assert.match(after, /- \*\*test\*\* `npm test` \(ejecutado con éxito el \d{4}-\d\d-\d\d\)/);
+        assert.match(after, /- \*\*lint\*\* `npm run lint` \(falló el .*código/);
+        assert.match(after, /- \*\*build\*\* `npm run build`\n/);
+        assert.match(after, /Desde `web\/`: \*\*test\*\* `npm test` \(ejecutado con éxito/);
+
+        await writeFile(path.join(dir, 'pnpm-lock.yaml'), '');
+        assert.match(await agents(), /- \*\*test\*\* `pnpm test`\n/);
     });
 });
 

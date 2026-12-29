@@ -55,7 +55,7 @@ async function statSafe(target) {
     }
 }
 
-async function readLock(root) {
+export async function readLock(root) {
     const lockPath = path.join(root, LOCK_RELATIVE);
     const stat = await statSafe(lockPath);
     if (!stat) return null;
@@ -339,7 +339,7 @@ async function applyChanges(root, existingLock, operations, writes) {
     return snapshotId;
 }
 
-async function writeLock(root, lock) {
+export async function writeLock(root, lock) {
     const lockPath = path.join(root, LOCK_RELATIVE);
     if (!lock) return removeManaged(root, lockPath);
     await mkdir(path.dirname(lockPath), {recursive: true});
@@ -361,7 +361,8 @@ export async function applyInstall(targetDir, options = {}) {
         packs: plan.packs,
         adapters: plan.adapters,
         skillFolders: plan.skillFolders,
-        files
+        files,
+        ...(existingLock?.commandRuns && {commandRuns: existingLock.commandRuns})
     };
     await writeLock(plan.root, nextLock);
 

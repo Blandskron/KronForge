@@ -67,6 +67,7 @@ Ejecuta el CLI directamente con `npx` (Node.js `>=24`):
 
 ```powershell
 npx kronforge detect
+npx kronforge detect --run test
 npx kronforge init --profile opensource --dry-run
 npx kronforge install security testing spec-driven
 npx kronforge context --task "seguridad" --budget 2000

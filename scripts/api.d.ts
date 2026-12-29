@@ -89,6 +89,17 @@ export declare function readAssetMarkdown(id: string): Promise<string>;
 export declare function readMasterPrompt(): Promise<string>;
 export declare function readLlmsTxt(): Promise<string>;
 
+export interface KronForgeCommandRun {
+    path: string;
+    name: string;
+    command: string;
+    ok?: boolean;
+    exitCode?: number | null;
+    at?: string;
+    commit?: string | null;
+    platform?: string;
+}
+
 export interface KronForgeDetectionReport {
     root: string;
     name: string;
@@ -96,7 +107,12 @@ export interface KronForgeDetectionReport {
     languages: string[];
     frameworks: string[];
     packageManagers: string[];
+    /** Deducidos de los manifiestos de la raíz. Nadie los ejecutó. */
     commands: Record<string, string>;
+    /** Componentes con manifiesto propio. Sus comandos se ejecutan desde `path`. */
+    packages: Array<{path: string; languages: string[]; packageManagers: string[]; commands: Record<string, string>}>;
+    /** Resultados anotados por `runDetectedCommands` para comandos que siguen siendo los mismos. */
+    commandRuns: KronForgeCommandRun[];
     ci: {githubActions: boolean; gitlabCi: boolean};
     agentFiles: string[];
     kronforge: {installed: boolean; profile: string | null; packs: string[]; previewStore: boolean};
@@ -130,6 +146,7 @@ export interface KronForgeInstallOptions {
 }
 
 export declare function detectRepository(targetDir?: string): Promise<KronForgeDetectionReport>;
+export declare function runDetectedCommands(targetDir: string, options: {names: string[]; dryRun?: boolean; stdio?: unknown}): Promise<{dryRun: boolean; recorded: boolean; runs: KronForgeCommandRun[]}>;
 export declare function listAvailablePacks(): KronForgePackSummary[];
 export declare function listAvailableProfiles(): KronForgeProfile[];
 export declare function listSupportedAdapters(): Array<{id: string; target: string; title: string}>;

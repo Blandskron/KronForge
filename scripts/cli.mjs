@@ -23,6 +23,7 @@ import {
     renderAssuranceMarkdown,
     repairInstall,
     rollbackInstall,
+    runDetectedCommands,
     routeContext,
     runDoctor,
     saveMemoryEntry,
@@ -73,7 +74,8 @@ Uso — Conocimiento y catálogo:
   kronforge llms                                       Imprime llms.txt
 
 Uso — Operación sobre repositorios:
-  kronforge detect [dir] [--json]                      Detecta stack, comandos reales, CI y agentes
+  kronforge detect [dir] [--json]                      Detecta stack, comandos, CI y agentes
+  kronforge detect [dir] --run test,lint [--dry-run]   Ejecuta esos comandos detectados y anota el resultado
   kronforge context [dir] [--task <t>] [--budget <n>]  Descubre contexto y enruta por presupuesto de tokens
   kronforge init [dir] [--profile <p>] [--adapters a,b] [--dry-run] [--force] [--json]
   kronforge install <pack...> [--dir <dir>] [--dry-run] [--force] [--json]
@@ -182,6 +184,19 @@ try {
         } else {
             process.stdout.write(await readAssetMarkdown(id));
         }
+    } else if (command === 'detect' && hasFlag('--run')) {
+        const names = (readFlag('--run') || '').split(',').map((name) => name.trim()).filter((name) => name && !name.startsWith('--'));
+        // Con --json, la salida de los comandos va a stderr para no mezclarla con el resultado.
+        const result = await runDetectedCommands(readFlag('--dir') || positionals[0] || process.cwd(), {names, dryRun, stdio: ['ignore', asJson ? 2 : 1, 2]});
+        if (asJson) {
+            console.log(JSON.stringify(result, null, 2));
+        } else {
+            console.log(`KronForge detect --run [${dryRun ? 'DRY-RUN (sin ejecutar)' : 'EJECUTADO'}]`);
+            for (const run of result.runs) console.log(`  ${dryRun ? '·' : run.ok ? '✓' : '✗'} ${run.path === '.' ? '' : `${run.path}/ · `}${run.name}: ${run.command}${dryRun || run.ok ? '' : ` (código ${run.exitCode})`}`);
+            if (!result.runs.length) console.log('  No se detectó ningún comando con ese nombre.');
+            if (result.recorded) console.log('  Resultado anotado. `kronforge update` lo lleva al bloque de AGENTS.md si ese archivo lo creó KronForge.');
+        }
+        if (!result.runs.length || result.runs.some((run) => run.ok === false)) process.exitCode = 1;
     } else if (command === 'detect') {
         const report = await detectRepository(readFlag('--dir') || positionals[0] || process.cwd());
         if (asJson) {
@@ -190,6 +205,12 @@ try {
             console.log(`Repositorio: ${report.name} (${report.root})`);
             console.log(`  Lenguajes: ${report.languages.join(', ') || 'ninguno detectado'}`);
             console.log(`  Gestores:  ${report.packageManagers.join(', ') || 'ninguno detectado'}`);
+            for (const item of [{path: '.', commands: report.commands}, ...report.packages]) {
+                for (const [name, command] of Object.entries(item.commands)) {
+                    const run = report.commandRuns.find((entry) => entry.path === item.path && entry.name === name);
+                    console.log(`  Comando:   ${item.path === '.' ? '' : `${item.path}/ · `}${name}: ${command} [${!run ? 'sin ejecutar' : run.ok ? `ejecutado con éxito el ${run.at}` : `falló el ${run.at}`}]`);
+                }
+            }
             console.log(`  Agentes:   ${report.agentFiles.join(', ') || 'ninguno detectado'}`);
             console.log(`  Perfil recomendado: ${report.recommendations.profile}`);
             console.log(`  Packs recomendados: ${report.recommendations.packs.join(', ')}`);

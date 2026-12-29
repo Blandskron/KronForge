@@ -60,10 +60,16 @@ const repos = await Promise.all(names.map(async (name) => {
     const [detected, governance, score, files, skills, agents, claude] = await Promise.all([
         detectRepository(dir), validateRepositoryGovernance(dir), scoreRepository(dir), count(dir), skillsOf(dir), read(path.join(dir, 'AGENTS.md')), read(path.join(dir, 'CLAUDE.md'))]);
     const uv = await exists(path.join(dir, 'uv.lock'));
-    const test = detected.commands?.test ?? null;
+    // Pruebas de la raíz y de cada parte del monorepo, sin repetir. Se contrastan con lo que documentan el CI y las guías del propio repositorio.
+    const parts = [{path: '.', commands: detected.commands || {}}, ...(detected.packages || [])].filter((p) => p.commands.test);
+    const tests = [...new Set(parts.map((p) => p.commands.test))];
+    const test = tests.join(' | ') || null;
+    const workflows = path.join(dir, '.github/workflows');
+    const docs = [agents, ...await Promise.all([...['README.md', 'CONTRIBUTING.md'].map((f) => path.join(dir, f)), ...(await readdir(workflows).catch(() => [])).map((f) => path.join(workflows, f))].map(read))].join('\n');
+    const undocumented = tests.filter((t) => !docs.includes(t));
     return {
-        repo: name, commands: Object.keys(detected.commands || {}).length, test,
-        commandIssue: !test ? 'no detecta pruebas' : uv && !test.startsWith('uv run') ? 'omite `uv run`' : null,
+        repo: name, commands: Object.keys(detected.commands || {}).length, test, testLocations: parts.length, undocumentedTests: undocumented,
+        commandIssue: !test ? 'no detecta pruebas' : uv && !detected.commands?.test?.startsWith('uv run') ? 'omite `uv run`' : null,
         validate: governance.status, errors: governance.errors.map((x) => x.code), files, scanned: governance.summary.scannedFiles, score: score.total,
         agentsMd: agents !== null, claudeMd: claude === null ? 'no existe' : /^@AGENTS\.md/m.test(claude) ? 'importa AGENTS.md' : 'solo lo menciona',
         kronforgeInstalled: await exists(path.join(dir, '.kronforge/lock.json')), skills
@@ -81,5 +87,5 @@ const summary = {
     sharedSkills: groups.map((g) => ({name: g[0].name, repos: g.map((s) => s.repo), versions: new Set(g.map((s) => s.digest)).size}))
 };
 if (opt('--out')) { await mkdir(opt('--out'), {recursive: true}); await writeFile(path.join(opt('--out'), 'ecosystem.json'), JSON.stringify({summary, repos}, null, 2) + '\n'); }
-console.table(repos.map((r) => ({repo: r.repo, 'comando de pruebas': r.test ?? '—', problema: r.commandIssue ?? '', validate: r.validate, 'leídos/total': `${r.scanned}/${r.files}`, score: r.score, 'CLAUDE.md': r.claudeMd, skills: r.skills.length})));
+console.table(repos.map((r) => ({repo: r.repo, 'comando de pruebas': r.test ?? '—', carpetas: r.testLocations, 'sin documentar': r.undocumentedTests.join(' | '), problema: r.commandIssue ?? '', validate: r.validate, 'leídos/total': `${r.scanned}/${r.files}`, score: r.score, 'CLAUDE.md': r.claudeMd, skills: r.skills.length})));
 console.log(JSON.stringify(summary, null, 1));
